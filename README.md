@@ -36,11 +36,13 @@ apk add --allow-untrusted /tmp/frpc-*.apk /tmp/luci-app-frpc-*.apk
 
 ## 发布
 
-在已通过安装测试的提交上创建并推送标签。版本须与 `frp/Makefile` 一致，`r1` 为项目发布修订号。正式版示例如下，预发布版将标签换成 `v0.72.1-r1-beta.1`。
+项目标签使用独立版本号。正式版用 `v3.0.0`，预发布版用 `v3.0.1-beta.1` 或 `v3.0.1-rc.1`。FRP 保留上游版本号，OpenWrt 软件包中的 `-r1` 表示该上游版本的第一次打包修订。
+
+在已通过安装测试的提交上创建并推送标签。
 
 ```sh
-git tag -a v0.72.1-r1 -m "OpenWrt FRP 0.72.1 r1"
-git push origin v0.72.1-r1
+git tag -a v3.0.0 -m "OpenWrt FRP v3.0.0"
+git push origin v3.0.0
 ```
 
 八项构建和测试全部通过后，Actions 会校验安装包并发布对应的 [Release](https://github.com/jw10126121/luci-app-frpc_frps/releases)，附带八个完整包、两个独立插件包和 `SHA256SUMS`。手动运行工作流仅生成测试包。

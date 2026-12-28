@@ -5,11 +5,15 @@ tag=$1
 input=$2
 repo=$(cd "$(dirname "$0")/.." && pwd)
 version=$(sed -n 's/^PKG_VERSION:=//p' "$repo/frp/Makefile")
-pattern='^v([0-9]+[.][0-9]+[.][0-9]+)-r[1-9][0-9]*(-beta[.][1-9][0-9]*)?$'
-if [[ ! $tag =~ $pattern || ${BASH_REMATCH[1]} != "$version" ]]; then
-    echo "Expected v$version-rN or v$version-rN-beta.N, got $tag" >&2
+number='(0|[1-9][0-9]*)'
+pattern="^v${number}[.]${number}[.]${number}(-(beta|rc)[.][1-9][0-9]*)?$"
+if [[ ! $tag =~ $pattern ]]; then
+    echo "Expected vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N, got $tag" >&2
     exit 1
 fi
+package_version() {
+    awk -F ':=' '/^PKG_VERSION:=/ {v=$2} /^PKG_RELEASE:=/ {r=$2} END {print v "-r" r}' "$repo/$1/Makefile"
+}
 mkdir "$3"
 out=$(cd "$3" && pwd)
 work=$(mktemp -d)
@@ -41,7 +45,13 @@ done
 cd "$out"
 sha256sum ./*.zip > SHA256SUMS
 cat > notes.md <<EOF_NOTES
-本版包含 FRP $version 客户端、服务端及对应的 LuCI 中文插件。
+本项目 $tag 使用 [FRP $version](https://github.com/fatedier/frp/releases/tag/v$version)。软件包版本中的 -rN 表示 OpenWrt 打包修订号。
+
+| 组件 | OpenWrt 软件包版本 |
+| --- | --- |
+| frpc / frps | $(package_version frp) |
+| luci-app-frpc | $(package_version luci-app-frpc) |
+| luci-app-frps | $(package_version luci-app-frps) |
 
 - OpenWrt 24.10.8 请选择 IPK，25.12.6 请选择 APK。完整包按设备架构选择。
 - 仅更新插件时，下载对应系统版本的 luci-app-frp 压缩包，四种架构通用。

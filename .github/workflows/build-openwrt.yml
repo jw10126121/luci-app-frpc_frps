@@ -3,7 +3,10 @@ name: 构建与发布 FRP
 on:
   push:
     branches: [main]
-    tags: ['v*-r*']
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
   workflow_dispatch:
 
 permissions:
@@ -83,12 +86,12 @@ jobs:
           path: artifacts
       - name: 校验版本和安装包，生成发布附件
         run: bash scripts/prepare-release.sh "$GITHUB_REF_NAME" artifacts release
-      - name: 发布正式版或 Beta 版
+      - name: 发布正式版或预发布版
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           flags=()
-          if [[ $GITHUB_REF_NAME == *-beta.* ]]; then
+          if [[ $GITHUB_REF_NAME == *-beta.* || $GITHUB_REF_NAME == *-rc.* ]]; then
             flags+=(--prerelease --latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
