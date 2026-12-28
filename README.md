@@ -1,5 +1,7 @@
 # OpenWrt FRP 与 LuCI 中文管理界面
 
+[![构建状态](https://github.com/jw10126121/luci-app-frpc_frps/actions/workflows/build-openwrt.yml/badge.svg?branch=main)](https://github.com/jw10126121/luci-app-frpc_frps/actions/workflows/build-openwrt.yml) [![最新版本](https://img.shields.io/github/v/release/jw10126121/luci-app-frpc_frps)](https://github.com/jw10126121/luci-app-frpc_frps/releases/latest) [![下载量](https://img.shields.io/github/downloads/jw10126121/luci-app-frpc_frps/total)](https://github.com/jw10126121/luci-app-frpc_frps/releases)
+
 提供 FRP 0.72.1 客户端、服务端及对应的 LuCI 插件，可在「服务」菜单中配置代理、查看运行状态和日志。
 
 | 用途 | 程序包 | LuCI 插件 |
@@ -25,6 +27,17 @@ apk add --allow-untrusted /tmp/frpc-*.apk /tmp/luci-app-frpc-*.apk
 
 ## 构建
 
-在 GitHub Actions 中运行「构建 FRP 测试包」，成功后从 Artifacts 下载 x86_64 测试包。支持 OpenWrt 24.10.8（IPK）和 25.12.6（APK）。
+推送到 `main` 或手动运行「构建与发布 FRP」后，可从 Artifacts 下载测试包。构建目标为 OpenWrt 24.10.8（IPK）和 25.12.6（APK），架构包括 `x86_64`、`aarch64_generic`、`aarch64_cortex-a53` 和 `aarch64_cortex-a72`。
 
-本地构建可使用 [Linux SDK 脚本](scripts/build-openwrt.sh) 生成全部四个包，或使用 [macOS 脚本](scripts/build-macos.sh) 仅打包 LuCI 插件。产物位于 `dist/`。
+本地可用 [Linux SDK 脚本](scripts/build-openwrt.sh) 生成四个包（默认 `x86_64`，可用 `FRP_ARCH` 指定架构），或用 [macOS 脚本](scripts/build-macos.sh) 仅打包 LuCI 插件。产物位于 `dist/`。
+
+## 发布
+
+在已通过安装测试的提交上创建并推送标签。版本须与 `frp/Makefile` 一致，`r1` 为项目发布修订号。正式版示例如下，预发布版将标签换成 `v0.72.1-r1-beta.1`。
+
+```sh
+git tag -a v0.72.1-r1 -m "OpenWrt FRP 0.72.1 r1"
+git push origin v0.72.1-r1
+```
+
+八项构建和测试全部通过后，Actions 会校验安装包并发布对应的 [Release](https://github.com/jw10126121/luci-app-frpc_frps/releases)，附带各架构的 ZIP 和 `SHA256SUMS`。手动运行工作流仅生成测试包。

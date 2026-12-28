@@ -19,17 +19,29 @@ if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
     exit 2
 fi
 
+arch=${FRP_ARCH:-x86_64}
+case "$arch" in
+    x86_64)             target=x86/64; goarch=amd64 ;;
+    aarch64_generic)    target=armsr/armv8; goarch=arm64 ;;
+    aarch64_cortex-a53) target=mediatek/filogic; goarch=arm64 ;;
+    aarch64_cortex-a72) target=bcm27xx/bcm2711; goarch=arm64 ;;
+    *) echo "Unsupported architecture: $arch" >&2; exit 2 ;;
+esac
+
 # Install the SDK prerequisites with apt, then run the build as a regular user.
 if (( EUID == 0 )); then
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential bzip2 ca-certificates curl file gawk gettext git libncurses-dev \
         libssl-dev pkg-config python3 python3-setuptools rsync time unzip wget zlib1g-dev zstd
+    if [[ $goarch == arm64 ]]; then
+        apt-get install -y --no-install-recommends qemu-user-static
+    fi
     workspace="$(mktemp -d)"
     trap 'rm -rf "$workspace"' EXIT
     cp -R "$repo/frp" "$repo/luci-app-frpc" "$repo/luci-app-frps" "$repo/scripts" "$repo/tests" "$workspace/"
     chown -R nobody "$workspace"
-    runuser -u nobody -- env HOME="$workspace" PATH="${FRP_BUILD_PATH:-$PATH}" \
+    runuser -u nobody -- env FRP_ARCH="$arch" HOME="$workspace" PATH="${FRP_BUILD_PATH:-$PATH}" \
         bash "$workspace/scripts/build-openwrt.sh" "$@"
     mkdir -p "$repo/dist"
     cp -R "$workspace/dist/." "$repo/dist"
@@ -42,16 +54,16 @@ npm --version
 build_package() (
     version="$1"
     extension="$2"
-    output="$repo/dist/openwrt-$version"
-    url="https://downloads.openwrt.org/releases/$version/targets/x86/64"
+    output="$repo/dist/openwrt-$version/$arch"
+    url="https://downloads.openwrt.org/releases/$version/targets/$target"
     temp="$(mktemp -d)"
     trap 'rm -rf "$temp"' EXIT
 
     cd "$temp"
     curl --fail --silent --show-error --location --retry 3 "$url/sha256sums" -o sha256sums
-    archive="$(awk -v version="$version" '
+    archive="$(awk -v sdk="${target/\//-}" -v version="$version" '
         { name = substr($2, 2) }
-        index(name, "openwrt-sdk-" version "-x86-64_") == 1 && name ~ /\.Linux-x86_64\.tar\.zst$/ {
+        index(name, "openwrt-sdk-" version "-" sdk "_") == 1 && name ~ /\.Linux-x86_64\.tar\.zst$/ {
             print name
             exit
         }
@@ -75,7 +87,7 @@ build_package() (
 
     mkdir -p package/frp
     cp "$repo/frp/Makefile" package/frp/
-    export FRP_SDK_AMD64=1
+    export FRP_SDK_GOARCH="$goarch"
 
     # Keep the SDK's feed revisions. The release-tagged base feed can use a shallow clone.
     awk '
@@ -86,8 +98,8 @@ build_package() (
     ./scripts/feeds install luci-base luci-compat luci-lua-runtime
 
     cat > .config <<EOF
-CONFIG_TARGET_x86=y
-CONFIG_TARGET_x86_64=y
+CONFIG_TARGET_${target%/*}=y
+CONFIG_TARGET_${target/\//_}=y
 CONFIG_ALL_NONSHARED=n
 CONFIG_ALL_KMODS=n
 CONFIG_ALL=n
@@ -96,24 +108,19 @@ CONFIG_PACKAGE_frps=m
 CONFIG_PACKAGE_luci-app-frpc=m
 CONFIG_PACKAGE_luci-app-frps=m
 EOF
-    make FRP_SDK_AMD64=1 defconfig
-    grep -Fx 'CONFIG_TARGET_x86_64=y' .config
+    make FRP_SDK_GOARCH="$goarch" defconfig
+    grep -Fx "CONFIG_TARGET_${target/\//_}=y" .config
     for recipe in frp luci-app-frpc luci-app-frps; do
-        make -j1 FRP_SDK_AMD64=1 "package/$recipe/compile" V=s
+        make -j1 FRP_SDK_GOARCH="$goarch" "package/$recipe/compile" V=s
     done
     # Exercise the freshly built Linux binaries before collecting any packages.
     frp_version=$(sed -n 's/^PKG_VERSION:=//p' "$repo/frp/Makefile")
-    binary_dir=$(find "$PWD/build_dir" -type d -path "*/frp-$frp_version/bin")
-    test -d "$binary_dir" || { echo "Missing or ambiguous FRP build directory" >&2; exit 1; }
-    for program in frpc frps; do
-        test "$("$binary_dir/$program" -v)" = "$frp_version"
-    done
-    (cd "$repo" && bash tests/config.sh "$binary_dir")
+    bash "$repo/scripts/test-sdk.sh" "$PWD/build_dir" "$frp_version" "$goarch"
     mkdir -p "$output"
     files=()
     for package in "${packages[@]}"; do
         grep -Fx "CONFIG_PACKAGE_${package}=m" .config
-        mapfile -t artifacts < <(find bin/packages -type f -name "${package}[-_]*.$extension")
+        mapfile -t artifacts < <(find "bin/packages/$arch" -type f -name "${package}[-_]*.$extension")
         if (( ${#artifacts[@]} != 1 )); then
             echo "Expected one $package.$extension" >&2
             exit 1

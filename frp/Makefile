@@ -12,9 +12,9 @@ PKG_MAINTAINER:=Richard Yu <yurichard3839@gmail.com>
 PKG_LICENSE:=Apache-2.0
 PKG_LICENSE_FILES:=LICENSE
 
-# Firmware builds use the feeds. The x86/64 SDK script supplies Go and Node
+# Firmware builds use the feeds. The SDK script supplies Go and Node
 # because older release feeds predate the Go version required by frp.
-ifneq ($(FRP_SDK_AMD64),1)
+ifeq ($(FRP_SDK_GOARCH),)
 PKG_BUILD_DEPENDS:=golang/host node/host
 endif
 PKG_BUILD_PARALLEL:=1
@@ -27,10 +27,10 @@ GO_PKG_LDFLAGS:=-s -w
 GO_PKG_LDFLAGS_X:=github.com/fatedier/frp/pkg/util/version.version=$(PKG_VERSION)
 
 include $(INCLUDE_DIR)/package.mk
-ifeq ($(FRP_SDK_AMD64),1)
+ifneq ($(FRP_SDK_GOARCH),)
   GO_PKG_BUILD_BIN_DIR:=$(PKG_BUILD_DIR)/bin
   define Build/CompileGo
-	cd "$(PKG_BUILD_DIR)" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags="$(GO_PKG_LDFLAGS) -X $(GO_PKG_LDFLAGS_X)" -o ./bin/ ./cmd/frpc ./cmd/frps
+	cd "$(PKG_BUILD_DIR)" && CGO_ENABLED=0 GOOS=linux GOARCH=$(FRP_SDK_GOARCH) go build -trimpath -buildvcs=false -ldflags="$(GO_PKG_LDFLAGS) -X $(GO_PKG_LDFLAGS_X)" -o ./bin/ ./cmd/frpc ./cmd/frps
   endef
 else
   include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
