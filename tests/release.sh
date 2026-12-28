@@ -28,7 +28,13 @@ for suffix in r1 r12-beta.2; do
     (
         cd "$suffix"
         zips=(*.zip)
-        test "${#zips[@]}" -eq 8
+        test "${#zips[@]}" -eq 10
+        for sdk in 24.10.8-ipk 25.12.6-apk; do
+            file="luci-app-frp-$version-$suffix-openwrt-$sdk.zip"
+            unzip -Z1 "$file" | diff -u <(printf '%s\n' luci-app-frpc-test."${sdk##*-}" luci-app-frps-test."${sdk##*-}" SHA256SUMS) -
+            unzip -q "$file" -d "$sdk"
+            (cd "$sdk" && sha256sum -c SHA256SUMS)
+        done
         sha256sum -c SHA256SUMS
         for file in *.zip; do unzip -tq "$file" >/dev/null; done
     )

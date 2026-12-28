@@ -12,6 +12,8 @@ if [[ ! $tag =~ $pattern || ${BASH_REMATCH[1]} != "$version" ]]; then
 fi
 mkdir "$3"
 out=$(cd "$3" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 shopt -s nullglob
 for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
     for sdk in 24.10.8-ipk 25.12.6-apk; do (
@@ -29,6 +31,11 @@ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
         if [[ $ext == apk ]]; then files+=(frp-packages.adb); fi
         sha256sum "${files[@]}" | diff -u SHA256SUMS -
         zip -q "$out/frp-${tag#v}-openwrt-$sdk-$arch.zip" "${files[@]}" SHA256SUMS
+        if [[ $arch == x86_64 ]]; then
+            bash "$repo/scripts/prepare-luci.sh" . "$work/$sdk" "$ext"
+            cd "$work/$sdk"
+            zip -q "$out/luci-app-frp-${tag#v}-openwrt-$sdk.zip" luci-app-* SHA256SUMS
+        fi
     ); done
 done
 cd "$out"
@@ -36,7 +43,8 @@ sha256sum ./*.zip > SHA256SUMS
 cat > notes.md <<EOF_NOTES
 本版包含 FRP $version 客户端、服务端及对应的 LuCI 中文插件。
 
-- OpenWrt 24.10.8 请选择 IPK，25.12.6 请选择 APK。请按设备的软件包架构下载对应 ZIP。
+- OpenWrt 24.10.8 请选择 IPK，25.12.6 请选择 APK。完整包按设备架构选择。
+- 仅更新插件时，下载对应系统版本的 luci-app-frp 压缩包，四种架构通用。
 - 客户端安装 frpc 和 luci-app-frpc，服务端安装 frps 和 luci-app-frps。
 - 升级前请备份 /etc/config/frpc 和 /etc/config/frps。下载后可使用 SHA256SUMS 核对文件。
 EOF_NOTES

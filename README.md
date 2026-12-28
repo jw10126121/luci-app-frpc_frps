@@ -13,7 +13,10 @@
 
 ## 安装
 
-按需安装对应的程序包和插件。程序包须匹配设备架构。已有 FRP 程序时，可只安装插件并在 LuCI 中指定可执行文件路径。
+Actions 和 Release 提供两种下载。请按 OpenWrt 版本选择 IPK 或 APK。
+
+- 首次安装请选择匹配设备架构的 `frp-*` 完整包，内含客户端、服务端和两个 LuCI 插件。
+- 已有 FRP 程序时，可下载 `luci-app-frp-*` 独立插件包，四种架构通用。只安装所需插件，并在 LuCI 中指定程序路径。
 
 升级前请备份 `/etc/config/frpc` 和 `/etc/config/frps`。以客户端为例，将安装包上传至 `/tmp`，按系统选择一条命令。
 
@@ -40,4 +43,4 @@ git tag -a v0.72.1-r1 -m "OpenWrt FRP 0.72.1 r1"
 git push origin v0.72.1-r1
 ```
 
-八项构建和测试全部通过后，Actions 会校验安装包并发布对应的 [Release](https://github.com/jw10126121/luci-app-frpc_frps/releases)，附带各架构的 ZIP 和 `SHA256SUMS`。手动运行工作流仅生成测试包。
+八项构建和测试全部通过后，Actions 会校验安装包并发布对应的 [Release](https://github.com/jw10126121/luci-app-frpc_frps/releases)，附带八个完整包、两个独立插件包和 `SHA256SUMS`。手动运行工作流仅生成测试包。
