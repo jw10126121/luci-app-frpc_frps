@@ -11,6 +11,7 @@ local dsp = require "luci.dispatcher"
 	<p id="frps_status">
 		<em><%:Collecting data...%></em>
 	</p>
+	<pre id="frps_error" style="display:none;color:#b33;white-space:pre-wrap"></pre>
 </fieldset>
 
 <script type="text/javascript">//<![CDATA[
@@ -20,6 +21,9 @@ local dsp = require "luci.dispatcher"
 				return;
 			}
 
+			var error = document.getElementById("frps_error");
+			error.textContent = data.validation ? '上次配置未生效，校验信息如下\n' + data.validation : '';
+			error.style.display = data.validation ? 'block' : 'none';
 			var frpsStatusElm = document.getElementById('frps_status');
 			frpsStatusElm.innerHTML = data.running
 				? '<b><font color=green><%:Frps 正在运行%></font></b>'

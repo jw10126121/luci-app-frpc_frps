@@ -25,66 +25,71 @@ _info() {
 _err() {
 	_log "err" $@
 }
-# 因Uci的option名不能带 . 号，故用 __ 替代；在调用此函数时，frp参数名称，分3类
-# 1.Toml字符串类，直接使用，并加双引号输出
-# 2.Toml布尔和整数，使用时，名称请附加 ..INT 后缀，在此处理后，并原样输出
-# 3.Toml数组，使用时请附加 ..ARR 后缀，网页端可 不加引号使用逗号或空格分隔 的简写方式，处理后，再加方括号输出
-# 4.Uci值存在单独的 * 号时（如参数allowUsers），可能导致for取值异常，要处理
-append_options() {
-	local file="$1" ; shift
-	local o v f
-	for o in "$@" ; do
-		f=""
-		if [ -n "$(echo $o | grep "..INT")" ];then
-			f=1
-			o=${o//..INT/}
+# UCI 用双下划线表示 TOML 层级。只允许脚本内固定字段名参与变量查找。
+toml_quote() {
+	printf '%s\n' "$1" | LC_ALL=C awk '
+		BEGIN { printf "\"" }
+		NR > 1 { printf "\\n" }
+		{
+			for (i = 1; i <= length($0); i++) {
+				c = substr($0,i,1)
+				if (c == "\"" || c == "\\") c = "\\" c
+				else if (c ~ /[[:cntrl:]]/) {
+					for (j = 1; j <= 127; j++) if (sprintf("%c",j) == c) break
+					c = sprintf("\\u%04x",j)
+				}
+				printf "%s", c
+			}
+		}
+		END { printf "\"" }'
+}
+
+format_array() (
+	set -f
+	local item sep=""
+	if [ "$1" = allowPorts ]; then
+		case "$2" in *'{'*) printf '[%s]' "$2"; return;; esac
+	fi
+	printf '['
+	for item in ${2//,/ }; do
+		printf '%s' "$sep"
+		if [ "$1" = allowPorts ]; then
+			case "$item" in
+				*-*) printf '{ start = %s, end = %s }' "${item%-*}" "${item#*-}" ;;
+				*) printf '{ single = %s }' "$item" ;;
+			esac
+		else
+			case "$item" in \"*\"|\'*\') item=${item#?}; item=${item%?};; esac
+			toml_quote "$item"
 		fi
-		if [ -n "$(echo $o | grep "..ARR")" ];then
-			f=2
-			o=${o//..ARR/}
-		fi
-		eval v=\$${o//./__}
-		if [ -n "$v" ] ; then
-			[ "$f" == "" ] && echo "$o = \"$v\"" >>"$file"
-			[ "$f" == "1" ] && echo "$o = $v" >>"$file"
-			if [ "$f" == "2" ];then
-				local T M
-				M=""
-				# 逗号替换为空格
-				v=${v//,/ }
-				# 查找单个的 * ，替换为 "*" 。
-				if [ -n "$(echo "$v" | grep "^\* \| \* \| \*$")" ];then
-					v="${v//\*/\"*\"}"
-				fi
-				[ "$v" == "*" ] && v=\"*\"
-				for T in $v ; do
-					# 忽略单个的 ' 或 " 符。
-					if [ "${T:0:1}" == "\"" -o "${T:0:1}" == "'" ] && [ "${#T}" == "1" ];then
-						continue
-					fi
-					# 除首尾同是 " 或同是 ' 外，删除所有 ' 或 " ，并补全首尾的 " 。
- #				   if [ "${T:0:1}" == "\"" -a "${T: -1}" == "\"" ] || [ "${T:0:1}" == "'" -a "${T: -1}" == "'" ];then
-					if [ "${T:0:1}" == "\"" -a "$(echo -n "$T" | tail -c 1)" == "\"" ] || [ "${T:0:1}" == "'" -a "$(echo -n "$T" | tail -c 1)" == "'" ];then
-						true
-					else
-						T=${T//\'/}
-						T=\"${T//\"/}\"
-					fi
-					# 用逗号+空格组合
-					[ -n "$M" ] && M="$M, "
-					M=$M$T
-				done
-				echo "$o = [$M]" >>"$file"
-			fi
-		fi
+		sep=', '
 	done
+	printf ']'
+)
+
+append_options() {
+	local file="$1" o key v
+	shift
+	for o in "$@"; do
+		key=${o%..INT}
+		key=${key%..ARR}
+		eval "v=\$${key//./__}"
+		[ -n "$v" ] || continue
+		case "$o" in
+			*..INT) ;;
+			*..ARR) v=$(format_array "$key" "$v") || { config_error=1; return 1; } ;;
+			*) v=$(toml_quote "$v") || { config_error=1; return 1; } ;;
+		esac
+		printf '%s = %s\n' "${key#PlUgIn_}" "$v" >>"$file" || { config_error=1; return 1; }
+	done
+	return 0
 }
 
 append_setting() {
 	local file="$1" ; shift
 	local s="$1"
 	if [ -n "$s" ] ; then
-		echo "$s" >>"$file"
+		printf '%s\n' "$s" >>"$file" || config_error=1
 	fi
 }
 
@@ -93,6 +98,21 @@ frpc_scetion_validate() {
 		'enabled:bool:0' \
 		'client_file:file:/usr/bin/frpc' \
 		'server:uci("frpc", "@server")' \
+		'metricsServer__addr:host' \
+		'metricsServer__port:port' \
+		'metricsServer__user:string' \
+		'metricsServer__password:string' \
+		'metricsServer__tls__certFile:file' \
+		'metricsServer__tls__keyFile:file' \
+		'udpPacketSize:uinteger' \
+		'clientID:string' \
+		'transport__wireProtocol:or("v1", "v2")' \
+		'transport__connectServerLocalIP:ipaddr' \
+		'transport__dialServerTimeout:integer' \
+		'transport__dialServerKeepalive:integer' \
+		'transport__tls__useSystemCa:or("true", "false")' \
+		'webServer__tls__certFile:file' \
+		'webServer__tls__keyFile:file' \
 		'run_user:string' \
 		'enable_logging:bool:0' \
 		'std_redirect:bool:0' \
@@ -130,6 +150,15 @@ server_section_validate() {
 		'alias:string' \
 		'serverAddr:string' \
 		'serverPort:port' \
+		'auth__additionalScopes:string' \
+		'auth__tokenSource__file__path:file' \
+		'auth__oidc__clientID:string' \
+		'auth__oidc__clientSecret:string' \
+		'auth__oidc__audience:string' \
+		'auth__oidc__scope:string' \
+		'auth__oidc__tokenEndpointURL:string' \
+		'auth__oidc__trustedCaFile:file' \
+		'auth__oidc__proxyURL:string' \
 		'auth__method:or("token", "oidc")' \
 		'auth__token:string' \
 		'transport__tcpMux:or("true", "false")' \
@@ -139,6 +168,11 @@ server_section_validate() {
 rule_section_validate() {
 	uci_validate_section "$NAME" "rule" "$1" \
 		'enabled:bool:0' \
+		'protocol:or("quic", "kcp")' \
+		'fallbackTo:string' \
+		'fallbackTimeoutMs:uinteger' \
+		'routeByHTTPUser:string' \
+		'enableHTTP2:or("true", "false")' \
 		'name:string' \
 		'type:string' \
 		'PlUgIn_type:string' \
@@ -185,6 +219,8 @@ rule_section_validate() {
 		'healthCheck__timeoutSeconds:uinteger' \
 		'healthCheck__maxFailed:uinteger' \
 		'healthCheck__intervalSeconds:uinteger' \
+		'requestHeaders:list(string)' \
+		'responseHeaders:list(string)' \
 		'extra_options:list(string)' \
 		'extra_options_plugin:list(string)'
 }
@@ -195,7 +231,7 @@ client_file_validate() {
 	test -f "$file" || return 1
 	test -x "$file" || chmod 755 "$file"
 
-	eval "$file" -h | grep -q "$NAME"
+	"$file" -h | grep -q "$NAME"
 	return $?
 }
 
@@ -203,68 +239,124 @@ add_rule_extra_option() {
 	append_setting "$2" "$1"
 }
 
-add_frpc_rule() {
-	local section="$1"
-	local file="$2"
+add_header() {
+	local key="${1%%=*}"
+	case "$key" in ''|*[!A-Za-z0-9_-]*) config_error=1; return 1;; esac
+	[ "$key" != "$1" ] || { config_error=1; return 1; }
+	printf '%s.set.%s = %s\n' "$3" "$key" "$(toml_quote "${1#*=}")" >>"$2" || config_error=1
+}
 
-	if ! rule_section_validate "$section" ; then
-		_err "Rule section validate failed: \"$section\""
+add_frpc_rule() {
+	local section="$1" file="$2"
+	local rule_enabled
+	config_get_bool rule_enabled "$section" enabled 0
+	[ "$rule_enabled" = 1 ] || return 0
+	if ! rule_section_validate "$section"; then
+		_err "Rule section validate failed: $section"
+		config_error=1
 		return 1
 	fi
-
-	if [ "x$enabled" != "x1" ] ; then
+	[ "$enabled" = 1 ] || return 0
+	if [ -z "$name" ]; then
+		_err "Rule name is required: $section"
+		config_error=1
+		return 1
+	fi
+	if [ "$visitor" = 1 ]; then
+		printf '\n[[visitors]]\n' >>"$file" || config_error=1
+		append_options "$file" name type serverUser serverName secretKey bindAddr bindPort..INT \
+			transport.useEncryption..INT transport.useCompression..INT
+		if [ "$type" = xtcp ]; then
+			append_options "$file" keepTunnelOpen..INT maxRetriesAnHour..INT minRetryInterval..INT \
+				protocol fallbackTo fallbackTimeoutMs..INT
+		fi
+		config_list_foreach "$section" extra_options add_rule_extra_option "$file"
 		return 0
 	fi
 
-	if [ -z "$name" ] ; then
-		_err "Rule's name is required: \"$section\""
-		return 1
+	printf '\n[[proxies]]\n' >>"$file" || config_error=1
+	append_options "$file" name type transport.bandwidthLimit transport.bandwidthLimitMode \
+		transport.useEncryption..INT transport.useCompression..INT transport.proxyProtocolVersion \
+		loadBalancer.group loadBalancer.groupKey healthCheck.type healthCheck.path \
+		healthCheck.timeoutSeconds..INT healthCheck.maxFailed..INT healthCheck.intervalSeconds..INT
+	if [ -z "$PlUgIn_type" ]; then
+		append_options "$file" localIP localPort..INT
 	fi
-
-	echo "" >>"$file"
-	if [ "$visitor" == "1" ];then
-		echo "[[visitors]]" >>"$file"
-		
-		append_options "$file" \
-			"name" "type" "serverUser" "serverName" "secretKey" "bindAddr" "bindPort..INT" "keepTunnelOpen..INT" \
-			"maxRetriesAnHour..INT" "minRetryInterval..INT" "transport.useEncryption..INT" "transport.useCompression..INT"
-			
-		config_list_foreach "$section" "extra_options" add_rule_extra_option "$file"
-	else
-		echo "[[proxies]]" >>"$file"
-
-		append_options "$file" \
-			"name" "type" "secretKey" "multiplexer" "localIP" "localPort..INT" "remotePort..INT" "allowUsers..ARR" \
-			"transport.bandwidthLimit" "transport.bandwidthLimitMode" "transport.useEncryption..INT" "transport.useCompression..INT" \
-			"httpUser" "httpPassword" "subdomain" "customDomains..ARR" "locations..ARR" "hostHeaderRewrite" \
-			"transport.proxyProtocolVersion" "loadBalancer.group" "loadBalancer.groupKey" "healthCheck.type" "healthCheck.path" \
-			"healthCheck.timeoutSeconds..INT" "healthCheck.maxFailed..INT" "healthCheck.intervalSeconds..INT"
-
-		config_list_foreach "$section" "extra_options" add_rule_extra_option "$file"
-	
-		if [ -n "$PlUgIn_type" ];then
-			echo "[proxies.plugin]" >>"$file"
-
-			append_options "$file" \
-				"PlUgIn_type" "unixPath" "username" "password" "localPath" \
-				"stripPrefix" "PlUgIn_httpUser" "PlUgIn_httpPassword" "localAddr" \
-				"crtPath" "keyPath" "PlUgIn_hostHeaderRewrite"
-
-			config_list_foreach "$section" "extra_options_plugin" add_rule_extra_option "$file"
-		fi
-	fi
-	# 将插件参数中PlUgIn_前缀删除（因rule有同名参数已在uci中区分）
-	sed -i 's/^PlUgIn_//g' "$file"
+	case "$type" in
+		tcp|udp|'') append_options "$file" remotePort..INT ;;
+		stcp|xtcp|sudp) append_options "$file" secretKey allowUsers..ARR ;;
+		https) append_options "$file" subdomain customDomains..ARR ;;
+		http|tcpmux)
+			append_options "$file" subdomain customDomains..ARR httpUser httpPassword routeByHTTPUser
+			if [ "$type" = http ]; then
+				append_options "$file" locations..ARR hostHeaderRewrite
+				config_list_foreach "$section" requestHeaders add_header "$file" requestHeaders
+				config_list_foreach "$section" responseHeaders add_header "$file" responseHeaders
+			else
+				append_options "$file" multiplexer
+			fi ;;
+	esac
+	config_list_foreach "$section" extra_options add_rule_extra_option "$file"
+	[ -n "$PlUgIn_type" ] || return 0
+	printf '[proxies.plugin]\n' >>"$file" || config_error=1
+	append_options "$file" PlUgIn_type
+	case "$PlUgIn_type" in
+		unix_domain_socket) append_options "$file" unixPath ;;
+		socks5) append_options "$file" username password ;;
+		http_proxy) append_options "$file" PlUgIn_httpUser PlUgIn_httpPassword ;;
+		static_file) append_options "$file" localPath stripPrefix PlUgIn_httpUser PlUgIn_httpPassword ;;
+		https2http|https2https) append_options "$file" localAddr PlUgIn_hostHeaderRewrite crtPath keyPath enableHTTP2..INT ;;
+		http2http|http2https) append_options "$file" localAddr PlUgIn_hostHeaderRewrite ;;
+		tls2raw) append_options "$file" localAddr crtPath keyPath ;;
+	esac
+	config_list_foreach "$section" extra_options_plugin add_rule_extra_option "$file"
 }
 
-create_config_file() {
-	local config_file="$1"
-	local tmp_file="$(mktemp /tmp/frpc-XXXXXX)"
+# 在同一文件系统内校验后原子替换，失败时保留上次有效配置。
+create_config_file() (
+	umask 077
+	local config_file="$1" tmp_dir tmp_file config_error=0
+	tmp_dir=$(mktemp -d "$CONFIG_FOLDER/.check.XXXXXX") || return 1
+	tmp_file="$tmp_dir/$NAME.toml"
+	trap 'rm -f "$tmp_file" "$tmp_dir/result"; rmdir "$tmp_dir"' EXIT
+	if ! render_config "$tmp_file" || [ "$config_error" != 0 ]; then
+		printf '%s\n' '生成配置失败，请检查 UCI 配置。' >"$tmp_dir/result"
+	elif "$client_file" -h 2>&1 | grep -qw verify && ! "$client_file" verify -c "$tmp_file" >"$tmp_dir/result" 2>&1; then
+		_err "Configuration validation failed: $config_file"
+	elif { [ -z "$run_user" ] || chown "$run_user" "$tmp_file"; } && mv -f "$tmp_file" "$config_file"; then
+		rm -f "$config_file.error"
+		return 0
+	else
+		printf '%s\n' '写入配置失败，请检查运行用户和文件权限。' >"$tmp_dir/result"
+	fi
+	mv -f "$tmp_dir/result" "$config_file.error"
+	return 1
+)
 
-	echo "# 文件生成时间：$(date +%Y-%m-%d_%H:%M:%S)" > "$tmp_file"
+render_config() {
+	local tmp_file="$1"
+	echo "# 文件生成时间：$(date +%Y-%m-%d_%H:%M:%S)" > "$tmp_file" || config_error=1
 
 	append_options "$tmp_file" \
-		"user" "serverAddr" "serverPort..INT" "natHoleStunServer" "dnsServer" "loginFailExit..INT" "auth.method" "auth.token"
+		"user" "serverAddr" "serverPort..INT" "natHoleStunServer" "dnsServer" "loginFailExit..INT" "auth.method" "auth.additionalScopes..ARR"
+
+	if [ "$auth__method" = oidc ]; then
+		append_options "$tmp_file" "auth.oidc.clientID" "auth.oidc.clientSecret" "auth.oidc.audience" \
+		"auth.oidc.scope" "auth.oidc.tokenEndpointURL" "auth.oidc.trustedCaFile" \
+		"auth.oidc.proxyURL"
+	elif [ -n "$auth__tokenSource__file__path" ]; then
+		append_setting "$tmp_file" 'auth.tokenSource.type = "file"'
+		append_options "$tmp_file" "auth.tokenSource.file.path"
+	else
+		append_options "$tmp_file" "auth.token"
+	fi
+	append_options "$tmp_file" \
+		"udpPacketSize..INT" "clientID" "transport.wireProtocol" \
+		"transport.connectServerLocalIP" "transport.dialServerTimeout..INT" "transport.dialServerKeepalive..INT" \
+		"transport.tls.useSystemCa..INT" \
+		"webServer.tls.certFile" "webServer.tls.keyFile" \
+		"metricsServer.addr" "metricsServer.port..INT" "metricsServer.user" \
+		"metricsServer.password" "metricsServer.tls.certFile" "metricsServer.tls.keyFile"
 
 	if [ "x$enable_logging" = "x1" ] ; then
 		
@@ -283,14 +375,9 @@ create_config_file() {
 	config_list_foreach "$section" "com_extra_options" add_rule_extra_option "$tmp_file"
 	
 	config_foreach add_frpc_rule "rule" "$tmp_file"
-
-#	sed '/^$/d' "$tmp_file" >"$config_file" #注释以保留空行
-	cp -f "$tmp_file" "$config_file"
-
-	if [ "$?" = "0" ] ; then
-		rm -f "$tmp_file"
-	fi
+	[ "$config_error" = 0 ]
 }
+
 logfile_prepare() {
 	if [ "x$enable_logging" != "x1" ];then
 		rm -f /tmp/frpc_log_link.txt
@@ -355,9 +442,7 @@ start_instance() {
 
 	local config_file="$CONFIG_FOLDER/frpc.$section.toml"
 
-	create_config_file "$config_file"
-
-	if [ ! -f "$config_file" ] ; then
+	if ! create_config_file "$config_file"; then
 		_err "Could not create config file: \"$config_file\""
 		return 1
 	fi
@@ -367,7 +452,7 @@ start_instance() {
 	procd_open_instance "$NAME.$section"
 	if [ "${std_redirect}" == "1" ];then
 		procd_set_param command "/bin/sh"
-		procd_append_param command -c "exec $client_file -c $config_file >>\"${log__to}\" 2>&1"
+		procd_append_param command -c 'exec "$1" -c "$2" >>"$3" 2>&1' sh "$client_file" "$config_file" "$log__to"
 	else
 		procd_set_param command "$client_file"
 		procd_append_param command -c "$config_file"

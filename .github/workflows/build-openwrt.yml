@@ -1,0 +1,38 @@
+name: 构建 FRP 测试包
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*-r*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: OpenWrt ${{ matrix.version }} (${{ matrix.format }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '24.10.8'
+            format: ipk
+          - version: '25.12.6'
+            format: apk
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: 构建安装包
+        env:
+          OPENWRT_VERSION: ${{ matrix.version }}
+        run: sudo bash scripts/build-openwrt.sh "$OPENWRT_VERSION"
+      - name: 上传安装包
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: luci-app-frp-openwrt-${{ matrix.version }}-${{ matrix.format }}
+          path: dist/openwrt-${{ matrix.version }}/
+          if-no-files-found: error

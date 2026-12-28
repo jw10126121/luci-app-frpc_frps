@@ -45,7 +45,8 @@ function action_status()
 
 	http.prepare_content("application/json")
 	http.write_json({
-		running = running
+		running = running,
+		validation = (e.readfile("/var/etc/frps/frps.main.toml.error") or ""):sub(1, 2048)
 	})
 end
 

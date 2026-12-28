@@ -1,0 +1,1068 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FRP 内网穿透 · 本地预览</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --shell: light-dark(#f0f3f7, #141b24);
+        --panel: light-dark(#fff, #1b2432);
+        --ink: light-dark(#18263b, #eaf1fb);
+        --border: light-dark(#d6dfeb, #37465d);
+        --action: light-dark(#25539a, #acc7ff);
+        --subtle: light-dark(#52657d, #b6c5d9);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--shell);
+        color: var(--ink);
+        font:
+          0.9rem/1.5 system-ui,
+          sans-serif;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin-top: 0;
+      }
+      button,
+      input,
+      select {
+        color: inherit;
+        font: inherit;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .preview-head {
+        background: #23364d;
+        color: #fff;
+      }
+      .preview-head-inner,
+      .preview-layout {
+        max-width: 75rem;
+        margin-inline: auto;
+      }
+      .preview-head-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.45rem 1.1rem;
+        min-height: 3.35rem;
+        padding: 0.55rem max(1.1rem, env(safe-area-inset-left));
+      }
+      .preview-head-inner strong {
+        font-size: 1.08rem;
+        letter-spacing: 0.01em;
+      }
+      .preview-head-inner p {
+        flex: 1;
+        margin: 0;
+        color: #dce9f5;
+      }
+      :root {
+        --soft: light-dark(#f3f7fc, #222e40);
+        --blue: light-dark(#eaf2ff, #253958);
+        --green: light-dark(#176442, #94ddb4);
+        --mint: light-dark(#e5f5ec, #233d35);
+      }
+      main {
+        padding: 18px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0;
+      }
+      small,
+      .muted,
+      label {
+        color: var(--subtle);
+        font-size: 13px;
+      }
+      button,
+      input,
+      select {
+        border: 1px solid var(--border);
+        background: var(--panel);
+        padding: 7px 13px;
+        border-radius: 7px;
+        min-width: 0;
+      }
+      button {
+        cursor: pointer;
+        font-weight: 550;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      button:hover {
+        background: var(--blue);
+        color: var(--action);
+      }
+      button:disabled {
+        opacity: 0.48;
+        cursor: default;
+      }
+      .primary,
+      .primary:hover {
+        background: #25539a;
+        border-color: #25539a;
+        color: white;
+      }
+      .line,
+      nav,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .push {
+        margin-left: auto;
+      }
+      .title {
+        margin: 10px 0 18px;
+      }
+      .segment {
+        display: flex;
+      }
+      .segment button {
+        border-radius: 0;
+      }
+      .segment button:first-child {
+        border-radius: 7px 0 0 7px;
+      }
+      .segment button:last-child {
+        border-radius: 0 7px 7px 0;
+        border-left: none;
+      }
+      .card,
+      dialog {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: 0 2px 7px #243e5710;
+        color: inherit;
+      }
+      .status {
+        display: grid;
+        grid-template-columns: 1fr 1.45fr 1fr auto;
+        align-items: center;
+        padding: 20px;
+        gap: 18px;
+      }
+      .status > div + div {
+        border-left: 1px solid var(--border);
+        padding-left: 24px;
+      }
+      .status b {
+        display: block;
+        font-size: 16px;
+        margin-top: 4px;
+        overflow-wrap: anywhere;
+      }
+      .ok {
+        color: var(--green);
+      }
+      .dot:before {
+        content: "";
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 100%;
+        background: currentColor;
+        margin-right: 7px;
+        vertical-align: 2px;
+      }
+      .ok.dot:before {
+        background: #21aa74;
+        box-shadow: 0 0 0 4px var(--mint);
+      }
+      nav {
+        gap: 22px;
+        margin: 14px 0;
+        border-bottom: 1px solid var(--border);
+      }
+      nav button {
+        border: 0;
+        background: none;
+        border-radius: 0;
+        border-bottom: 3px solid transparent;
+        padding: 12px 3px;
+        color: var(--subtle);
+      }
+      nav .active {
+        color: var(--action);
+        border-color: currentColor;
+      }
+      .tools {
+        padding: 17px 19px;
+      }
+      .tools input {
+        width: 200px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        text-align: left;
+      }
+      th,
+      td {
+        padding: 15px 19px;
+        border-top: 1px solid var(--border);
+        overflow-wrap: anywhere;
+      }
+      th {
+        background: var(--soft);
+        color: var(--subtle);
+        font-size: 13px;
+        padding-block: 10px;
+      }
+      td:last-child,
+      th:last-child {
+        text-align: right;
+      }
+      tbody tr:hover {
+        background: var(--soft);
+      }
+      .tag,
+      .icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--action);
+        background: var(--blue);
+        font-weight: 650;
+        border-radius: 6px;
+        padding: 3px 9px;
+        font-size: 12px;
+      }
+      .udp {
+        color: light-dark(#63388e, #d5acf6);
+        background: light-dark(#f2eafd, #3c2b52);
+      }
+      .http,
+      .https {
+        color: var(--green);
+        background: var(--mint);
+      }
+      .icon {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border-radius: 9px;
+      }
+      svg {
+        width: 17px;
+        height: 17px;
+      }
+      .switch {
+        appearance: none;
+        width: 36px;
+        height: 21px;
+        border: none;
+        background: #94a3b8;
+        padding: 3px;
+        border-radius: 20px;
+        cursor: pointer;
+        margin: 0;
+        vertical-align: middle;
+      }
+      .switch:checked {
+        background: #2871c2;
+      }
+      .switch:before {
+        content: "";
+        display: block;
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        background: white;
+      }
+      .switch:checked:before {
+        transform: translateX(15px);
+      }
+      .link {
+        border: none;
+        background: none;
+        color: var(--action);
+        padding: 5px;
+      }
+      .red {
+        color: light-dark(#ad3643, #ffb1ba);
+      }
+      footer {
+        margin-top: 18px;
+        justify-content: flex-end;
+      }
+      dialog {
+        width: min(540px, 95vw);
+        padding: 22px;
+      }
+      dialog::backdrop {
+        background: #16202c99;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        margin: 18px 0;
+      }
+      label input,
+      label select {
+        display: block;
+        width: 100%;
+        margin-top: 6px;
+        color: var(--ink);
+        font-size: 14px;
+      }
+      pre {
+        background: var(--soft);
+        padding: 16px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        border-radius: 8px;
+        line-height: 1.8;
+        margin-bottom: 0;
+      }
+      .pad {
+        padding: 20px;
+      }
+      #notice {
+        color: var(--green);
+        margin-right: auto;
+      }
+      #pending {
+        color: #ffda94;
+      }
+      @media (max-width: 850px) {
+        .status {
+          grid-template-columns: 1fr 1fr;
+        }
+        .status > div + div {
+          border: none;
+          padding: 0;
+        }
+        .status button {
+          justify-self: end;
+        }
+        th,
+        td {
+          padding: 12px 8px;
+        }
+        .tools .push {
+          margin-left: 0;
+        }
+        .tools h2 {
+          width: 100%;
+        }
+        .icon {
+          display: none;
+        }
+      }
+      @media (max-width: 720px) {
+        main {
+          padding: 12px;
+        }
+        .title {
+          gap: 12px;
+        }
+        h1 {
+          font-size: 22px;
+        }
+        .title .push {
+          width: 100%;
+        }
+        .segment button {
+          flex: 1;
+        }
+        .status {
+          padding: 14px;
+          gap: 14px;
+        }
+        .status b {
+          font-size: 14px;
+        }
+        nav {
+          gap: 0;
+          justify-content: space-between;
+        }
+        nav button {
+          font-size: 13px;
+        }
+        .tools {
+          padding: 13px;
+          gap: 6px;
+        }
+        .tools input {
+          flex: 1;
+          width: 80px;
+        }
+        .tools button,
+        .tools select {
+          padding-inline: 8px;
+        }
+        table,
+        tbody {
+          display: block;
+        }
+        thead {
+          display: none;
+        }
+        tr {
+          display: grid;
+          grid-template-columns: 1fr auto auto;
+          align-items: center;
+          padding: 10px 14px;
+          border-top: 1px solid var(--border);
+          gap: 6px 10px;
+        }
+        td {
+          border: none;
+          padding: 0;
+        }
+        td:first-child {
+          grid-area: 1/3;
+        }
+        td:nth-child(2) {
+          grid-area: 1/1;
+        }
+        td:nth-child(3) {
+          grid-area: 1/2;
+        }
+        td:nth-child(4),
+        td:nth-child(5) {
+          grid-column: 1/-1;
+          font-size: 13px;
+        }
+        td[data-label]:before {
+          content: attr(data-label);
+          color: var(--subtle);
+          margin-right: 12px;
+        }
+        td:last-child {
+          grid-column: 1/-1;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .preview-head-inner {
+          font-size: 12px;
+          gap: 8px;
+        }
+        #notice {
+          width: 100%;
+        }
+      }
+      .groups {
+        margin: 18px 0 24px;
+        background: var(--soft);
+        border-radius: 16px;
+        padding: 5px;
+        gap: 4px;
+      }
+      .groups button {
+        border: 0;
+        border-radius: 20px;
+        padding: 8px 14px;
+      }
+      .groups button:not(.primary) {
+        background: transparent;
+      }
+      .setting {
+        display: grid;
+        grid-template-columns: minmax(160px, 24%) 1fr;
+        gap: 24px;
+        margin: 20px 0;
+        align-items: start;
+      }
+      .setting span {
+        text-align: right;
+        font-weight: 600;
+        padding-top: 7px;
+      }
+      .setting small {
+        display: block;
+        max-width: 680px;
+        margin-top: 6px;
+        overflow-wrap: anywhere;
+      }
+      .setting input,
+      .setting select,
+      .setting textarea {
+        width: 100%;
+        max-width: 350px;
+        margin: 0;
+      }
+      .setting textarea {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--panel);
+        color: inherit;
+        font: inherit;
+        padding: 8px;
+      }
+      .setting input[type="checkbox"] {
+        width: 17px;
+        height: 17px;
+        margin-top: 9px;
+        accent-color: var(--action);
+      }
+      .setting > div {
+        min-width: 0;
+      }
+      .server {
+        padding: 18px 0;
+        border-top: 1px solid var(--border);
+        margin-top: 16px;
+        overflow-wrap: anywhere;
+      }
+      dialog {
+        width: min(780px, 95vw);
+      }
+      dialog footer {
+        position: sticky;
+        bottom: -22px;
+        background: var(--panel);
+        border-top: 1px solid var(--border);
+        padding: 12px 0;
+      }
+      @media (max-width: 720px) {
+        .setting {
+          grid-template-columns: 1fr;
+          gap: 4px;
+        }
+        .setting span {
+          text-align: left;
+        }
+        .groups button {
+          font-size: 13px;
+          padding: 7px 9px;
+        }
+        .groups {
+          gap: 2px;
+        }
+        .pad {
+          padding: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="preview-head">
+      <div class="preview-head-inner">
+        <strong>OpenWrt</strong>
+        <p>本地预览 · 操作使用模拟数据</p>
+        <span id="pending"></span>
+      </div>
+    </header>
+    <main class="preview-layout">
+      <small>服务　›　FRP 内网穿透</small>
+      <div class="line title">
+        <h1>FRP 内网穿透</h1>
+        <small>v0.72.1</small>
+        <div class="segment push">
+          <button onclick="choose(0)">客户端 frpc</button
+          ><button onclick="choose(1)">服务端 frps</button>
+        </div>
+      </div>
+      <section class="card status"></section>
+      <nav></nav>
+      <section id="content" class="card"></section>
+      <footer>
+        <span id="notice" role="status"></span
+        ><button onclick="resetDraft()">撤销更改</button
+        ><button class="primary" onclick="applyDraft()">保存并应用</button>
+      </footer>
+    </main>
+    <dialog><form id="editor"></form></dialog>
+    <script id="forms" type="application/json">[{"tabs": {"general": "常规选项", "advanced": "高级选项", "metrics": "监控服务", "manage": "管理选项"}, "fields": [{"tab": "general", "kind": "Flag", "key": "enabled", "title": "启用"}, {"tab": "general", "kind": "Value", "key": "client_file", "title": "可执行文件路径", "datatype": "file", "default": "/usr/bin/frpc"}, {"tab": "general", "kind": "ListValue", "key": "server", "title": "服务端", "choices": [["", "无"]]}, {"tab": "general", "kind": "ListValue", "key": "run_user", "title": "以用户身份运行", "choices": [["", "-- 默认 --"]]}, {"tab": "general", "kind": "Flag", "key": "enable_logging", "title": "日志配置", "help": "Frp 运行日志设置。不含 luci-app 日志（此部分在“系统日志”查看）"}, {"tab": "general", "kind": "Flag", "key": "std_redirect", "title": "重定向标准输出", "help": "Frp的标准输出、标准错误重定向到日志文件", "when": [{"enable_logging": "1"}]}, {"tab": "general", "kind": "Value", "key": "log__to", "title": "日志文件", "help": "填写文件路径，留空相当于填入 console（日志打印在标准输出中）", "default": "/var/log/frpc.log", "when": [{"enable_logging": "1"}]}, {"tab": "general", "kind": "ListValue", "key": "log__level", "title": "日志等级", "help": "留空默认：info", "choices": [["", "（空）"], ["trace", "追踪"], ["debug", "调试"], ["info", "信息"], ["warn", "警告"], ["error", "错误"]], "when": [{"enable_logging": "1"}]}, {"tab": "general", "kind": "Value", "key": "log__maxDays", "title": "日志保存天数", "help": "留空默认 3 天（不含当天），会按日期命名文件，1天1个", "datatype": "uinteger", "placeholder": "3", "when": [{"enable_logging": "1"}]}, {"tab": "general", "kind": "Flag", "key": "log__disablePrintColor", "title": "禁用日志颜色", "help": "当日志文件为 console 时禁用日志颜色，默认不禁用", "enabled": "true", "disabled": "", "when": [{"enable_logging": "1"}]}, {"tab": "advanced", "kind": "ListValue", "key": "loginFailExit", "title": "首次登录失败后", "choices": [["", "-- 默认 --"], ["false", "持续登录"], ["true", "退出程序"]]}, {"tab": "advanced", "kind": "Value", "key": "transport__poolCount", "title": "连接池大小", "help": "提前建立多少个连接，默认值：0", "datatype": "uinteger", "placeholder": "0"}, {"tab": "advanced", "kind": "Value", "key": "user", "title": "Frpc用户名", "help": "设置后代理名称将变为{user}.{proxy}，例如：user1.ssh"}, {"tab": "advanced", "kind": "Value", "key": "transport__protocol", "title": "通信协议", "help": "和服务端通信所使用的协议，留空默认：tcp，还可选quic、kcp、websocket、wss...", "choices": [["", "（空）"], ["tcp", ""], ["kcp", ""], ["websocket", ""], ["quic", ""], ["wss", ""]]}, {"tab": "advanced", "kind": "Value", "key": "transport__quic__keepalivePeriod", "title": "quic keepalive间隔秒数", "datatype": "integer", "placeholder": "10", "when": [{"transport__protocol": "quic"}]}, {"tab": "advanced", "kind": "Value", "key": "transport__quic__maxIdleTimeout", "title": "quic最大空闲超时秒数", "datatype": "integer", "placeholder": "30", "when": [{"transport__protocol": "quic"}]}, {"tab": "advanced", "kind": "Value", "key": "transport__quic__maxIncomingStreams", "title": "quic最大并发stream数", "datatype": "uinteger", "placeholder": "100000", "when": [{"transport__protocol": "quic"}]}, {"tab": "advanced", "kind": "Value", "key": "transport__proxyURL", "title": "代理地址", "help": "通过 http、socks5 或 ntlm 代理连接 frps，例如：socks5://user:passwd@192.168.1.128:1080", "when": [{"transport__protocol": ""}, {"transport__protocol": "tcp"}]}, {"tab": "advanced", "kind": "Flag", "key": "transport__tls__enable", "title": "禁用 TLS", "help": "Frpc 默认通过 TLS 加密连接 Frps。若不配置证书，将使用自动生成的证书", "enabled": "false", "disabled": ""}, {"tab": "advanced", "kind": "Flag", "key": "transport__tls__disableCustomTLSFirstByte", "title": "不禁用TLS自定义字节", "help": "默认禁用 TLS 第一个自定义字节 0x17，安全性更强，但可能无法和 vhostHTTPSPort 端口复用", "enabled": "false", "disabled": "", "when": [{"transport__tls__enable": ""}]}, {"tab": "advanced", "kind": "Value", "key": "transport__tls__certFile", "title": "TLS客户端证书文件路径", "datatype": "file", "when": [{"transport__tls__enable": ""}]}, {"tab": "advanced", "kind": "Value", "key": "transport__tls__keyFile", "title": "TLS客户端密钥文件路径", "datatype": "file", "when": [{"transport__tls__enable": ""}]}, {"tab": "advanced", "kind": "Value", "key": "transport__tls__trustedCaFile", "title": "TLS CA证书路径", "datatype": "file", "when": [{"transport__tls__enable": ""}]}, {"tab": "advanced", "kind": "Value", "key": "transport__tls__serverName", "title": "TLS Server名称", "when": [{"transport__tls__enable": ""}]}, {"tab": "advanced", "kind": "Value", "key": "dnsServer", "title": "DNS 服务器", "datatype": "host"}, {"tab": "advanced", "kind": "Value", "key": "natHoleStunServer", "title": "Stun 服务器", "help": "xtcp 打洞所需的 stun 服务器地址。留空使用默认地址，当其不可用时，指定新地址", "placeholder": "stun.easyvoip.com:3478"}, {"tab": "advanced", "kind": "Value", "key": "transport__heartbeatInterval", "title": "心跳间隔", "help": "向服务端发送心跳包的间隔时间（秒），负数关闭，默认-1。若Frps低于v0.39.0或关闭了frp默认开启的TCP复用（tcpmux），则建议配置（常规值30）", "datatype": "integer", "placeholder": "-1"}, {"tab": "advanced", "kind": "Value", "key": "transport__heartbeatTimeout", "title": "心跳超时", "help": "与服务端心跳的超时时间（秒），负数关闭", "datatype": "integer"}, {"tab": "advanced", "kind": "DynamicList", "key": "com_extra_options", "title": "额外选项", "help": "点击添加列表，一行一条，将写入通用参数末尾，格式错误会导致服务启动失败", "placeholder": "option = value"}, {"tab": "manage", "kind": "Value", "key": "webServer__addr", "title": "管理地址", "help": "默认本机访问；要远程访问按需设置", "datatype": "host", "placeholder": "127.0.0.1"}, {"tab": "manage", "kind": "Value", "key": "webServer__port", "title": "管理端口", "datatype": "port"}, {"tab": "manage", "kind": "Value", "key": "webServer__user", "title": "管理用户"}, {"tab": "manage", "kind": "Value", "key": "webServer__password", "title": "管理密码", "password": true}, {"tab": "advanced", "kind": "Value", "key": "udpPacketSize", "title": "UDP 数据包大小（两端保持一致）", "datatype": "uinteger"}, {"tab": "advanced", "kind": "Value", "key": "clientID", "title": "客户端标识"}, {"tab": "advanced", "kind": "ListValue", "key": "transport__wireProtocol", "title": "内部通信协议（v2 需服务端支持）", "choices": [["", "默认"], ["v1", ""], ["v2", ""]]}, {"tab": "advanced", "kind": "Value", "key": "transport__connectServerLocalIP", "title": "连接服务端的本地 IP", "datatype": "ipaddr"}, {"tab": "advanced", "kind": "Value", "key": "transport__dialServerTimeout", "title": "连接超时（秒）", "datatype": "integer"}, {"tab": "advanced", "kind": "Value", "key": "transport__dialServerKeepalive", "title": "TCP 保活（秒）", "datatype": "integer"}, {"tab": "advanced", "kind": "ListValue", "key": "transport__tls__useSystemCa", "title": "使用系统 CA 证书", "choices": [["", "默认"], ["true", ""], ["false", ""]]}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__addr", "title": "监控监听地址（建议 127.0.0.1）", "datatype": "host"}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__port", "title": "监控端口（留空不启用）", "datatype": "port"}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__user", "title": "监控用户名"}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__password", "title": "监控密码", "password": true}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__tls__certFile", "title": "监控 TLS 证书", "datatype": "file"}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__tls__keyFile", "title": "监控 TLS 私钥", "datatype": "file"}, {"tab": "manage", "kind": "Value", "key": "webServer__tls__certFile", "title": "管理 TLS 证书", "datatype": "file"}, {"tab": "manage", "kind": "Value", "key": "webServer__tls__keyFile", "title": "管理 TLS 私钥", "datatype": "file"}]}, {"tabs": {"general": "常规选项", "basic": "基础选项", "advanced": "高级选项", "metrics": "监控服务", "dashboard": "管理面板选项"}, "fields": [{"tab": "general", "kind": "Flag", "key": "enabled", "title": "启用"}, {"tab": "general", "kind": "Value", "key": "client_file", "title": "可执行文件路径", "datatype": "file", "default": "/usr/bin/frps"}, {"tab": "general", "kind": "ListValue", "key": "run_user", "title": "以用户身份运行", "choices": [["", "-- 默认 --"]]}, {"tab": "general", "kind": "ListValue", "key": "set_firewall", "title": "防火墙通信规则", "help": "检测：启动服务，无规则将建立，停止服务时不删除 强制：启动时删除并重建，停止时删除", "default": "no", "choices": [["no", "不操作"], ["check", "检测"], ["force", "强制"]]}, {"tab": "general", "kind": "Value", "key": "tcp_ports", "title": "防火墙通信规则-TCP端口", "help": "多端口号用空格隔开，下同", "when": [{"set_firewall": "check"}, {"set_firewall": "force"}]}, {"tab": "general", "kind": "Value", "key": "udp_ports", "title": "防火墙通信规则-UDP端口", "when": [{"set_firewall": "check"}, {"set_firewall": "force"}]}, {"tab": "general", "kind": "Flag", "key": "enable_logging", "title": "启用日志", "help": "Frp 运行日志设置。不含 luci-app 日志（此部分在“系统日志”查看）"}, {"tab": "general", "kind": "Flag", "key": "std_redirect", "title": "重定向标准输出", "help": "Frp的标准输出、标准错误重定向到日志文件", "when": [{"enable_logging": "1"}]}, {"tab": "general", "kind": "Value", "key": "log__to", "title": "日志文件", "help": "填写文件路径，留空相当于填入 console（日志打印在标准输出中）", "default": "/var/log/frps.log", "when": [{"enable_logging": "1"}]}, {"tab": "general", "kind": "ListValue", "key": "log__level", "title": "日志等级", "help": "留空默认：info", "choices": [["", "（空）"], ["trace", "追踪"], ["debug", "调试"], ["info", "信息"], ["warn", "警告"], ["error", "错误"]], "when": [{"enable_logging": "1"}]}, {"tab": "general", "kind": "Value", "key": "log__maxDays", "title": "日志保存天数", "help": "留空默认 3 天（不含当天），会按日期命名文件，1天1个", "datatype": "uinteger", "placeholder": "3", "when": [{"enable_logging": "1"}]}, {"tab": "general", "kind": "Flag", "key": "log__disablePrintColor", "title": "禁用日志颜色", "help": "当日志文件为 console 时禁用日志颜色，默认不禁用", "enabled": "true", "disabled": "", "when": [{"enable_logging": "1"}]}, {"tab": "basic", "kind": "Value", "key": "bindAddr", "title": "绑定地址", "help": "留空，即所有地址（含IPv6）", "placeholder": "0.0.0.0"}, {"tab": "basic", "kind": "Value", "key": "bindPort", "title": "绑定端口", "datatype": "integer", "placeholder": "7000"}, {"tab": "basic", "kind": "ListValue", "key": "auth__method", "title": "鉴权方式", "help": "留空默认 token。使用文件时优先读取文件，忽略手填令牌。", "choices": [["", "（空）"], ["token", ""], ["oidc", ""]]}, {"tab": "basic", "kind": "Value", "key": "auth__token", "title": "鉴权令牌", "password": true, "when": [{"auth__method": ""}, {"auth__method": "token"}]}, {"tab": "basic", "kind": "Value", "key": "auth__additionalScopes", "title": "扩展鉴权范围（HeartBeats, NewWorkConns）"}, {"tab": "basic", "kind": "Value", "key": "auth__tokenSource__file__path", "title": "令牌文件（优先于手填令牌）", "datatype": "file", "when": [{"auth__method": ""}, {"auth__method": "token"}]}, {"tab": "basic", "kind": "Value", "key": "auth__oidc__issuer", "title": "OIDC 签发者", "when": [{"auth__method": "oidc"}]}, {"tab": "basic", "kind": "Value", "key": "auth__oidc__audience", "title": "OIDC 受众", "when": [{"auth__method": "oidc"}]}, {"tab": "basic", "kind": "Flag", "key": "transport__tcpMux", "title": "关闭 TCP 复用", "help": "Frps 默认开启 tcpMux。提示：frpc 和 frps 要作相同设置", "enabled": "false", "disabled": ""}, {"tab": "basic", "kind": "Value", "key": "transport__tcpMuxKeepaliveInterval", "title": "tcpMux心跳检查间隔秒数", "datatype": "uinteger", "placeholder": "30", "when": [{"transport__tcpMux": ""}]}, {"tab": "basic", "kind": "Value", "key": "kcpBindPort", "title": "KCP绑定端口", "datatype": "port"}, {"tab": "basic", "kind": "Value", "key": "quicBindPort", "title": "QUIC绑定端口", "datatype": "port"}, {"tab": "basic", "kind": "Value", "key": "vhostHTTPPort", "title": "虚拟主机HTTP端口", "datatype": "port"}, {"tab": "basic", "kind": "Value", "key": "vhostHTTPSPort", "title": "虚拟主机HTTPS端口", "datatype": "port"}, {"tab": "advanced", "kind": "Value", "key": "transport__maxPoolCount", "title": "最大连接池大小", "help": "每个代理的连接池大小 poolCount 不会超过此值", "datatype": "uinteger", "placeholder": "5"}, {"tab": "advanced", "kind": "Value", "key": "maxPortsPerClient", "title": "单客户端最大代理数", "help": "限制每个客户端最多可映射端口数，留空则默认为0（不限制）", "datatype": "uinteger", "placeholder": "0"}, {"tab": "advanced", "kind": "Value", "key": "allowPorts", "title": "允许的端口", "help": "允许代理绑定的服务端端口，默认留空（不限制）。注意用英文逗号和中横线，例如，简写为：3000-4000,5000,6000-50000 即可，后台会转换格式"}, {"tab": "advanced", "kind": "Value", "key": "subDomainHost", "title": "子域名后缀", "datatype": "host"}, {"tab": "advanced", "kind": "Flag", "key": "transport__tls__force", "title": "强制frps只接受TLS连接", "enabled": "true", "disabled": ""}, {"tab": "advanced", "kind": "Value", "key": "transport__tls__certFile", "title": "TLS服务端证书文件路径", "datatype": "file"}, {"tab": "advanced", "kind": "Value", "key": "transport__tls__keyFile", "title": "TLS服务端密钥文件路径", "datatype": "file"}, {"tab": "advanced", "kind": "Value", "key": "transport__tls__trustedCaFile", "title": "TLS CA证书路径", "datatype": "file"}, {"tab": "advanced", "kind": "Value", "key": "transport__heartbeatTimeout", "title": "心跳超时", "help": "与客户端心跳连接的超时时间（秒），负数禁用，默认-1，因frp默认开启TCP复用（tcpmux）进行心跳检测", "datatype": "integer", "placeholder": "-1"}, {"tab": "advanced", "kind": "Value", "key": "proxyBindAddr", "title": "代理监听地址", "help": "使代理监听在不同的地址（新手慎用）。留空，即默认在绑定地址监听"}, {"tab": "advanced", "kind": "DynamicList", "key": "extra_setting", "title": "额外选项", "placeholder": "option = value"}, {"tab": "dashboard", "kind": "Value", "key": "webServer__addr", "title": "面板地址", "datatype": "host", "placeholder": "127.0.0.1"}, {"tab": "dashboard", "kind": "Value", "key": "webServer__port", "title": "面板端口", "datatype": "port"}, {"tab": "dashboard", "kind": "Value", "key": "webServer__user", "title": "登录用户名"}, {"tab": "dashboard", "kind": "Value", "key": "webServer__password", "title": "登录密码", "password": true}, {"tab": "dashboard", "kind": "Value", "key": "webServer__tls__certFile", "title": "TLS证书文件路径", "help": "证书和密钥都配置表示面板开启TLS；都留空即不开启", "datatype": "file"}, {"tab": "dashboard", "kind": "Value", "key": "webServer__tls__keyFile", "title": "TLS密钥文件路径", "datatype": "file"}, {"tab": "advanced", "kind": "Value", "key": "udpPacketSize", "title": "UDP 数据包大小（两端保持一致）", "datatype": "uinteger"}, {"tab": "advanced", "kind": "Value", "key": "tcpmuxHTTPConnectPort", "title": "TCPMUX HTTP CONNECT 端口", "datatype": "port"}, {"tab": "advanced", "kind": "ListValue", "key": "tcpmuxPassthrough", "title": "TCPMUX 透传", "choices": [["", "默认"], ["true", ""], ["false", ""]]}, {"tab": "advanced", "kind": "Value", "key": "vhostHTTPTimeout", "title": "HTTP 响应超时（秒）", "datatype": "uinteger"}, {"tab": "advanced", "kind": "Value", "key": "custom404Page", "title": "自定义 404 页面", "datatype": "file"}, {"tab": "advanced", "kind": "Value", "key": "userConnTimeout", "title": "用户连接超时（秒）", "datatype": "uinteger"}, {"tab": "advanced", "kind": "Value", "key": "transport__tcpKeepalive", "title": "TCP 保活（秒）", "datatype": "integer"}, {"tab": "advanced", "kind": "Value", "key": "transport__quic__keepalivePeriod", "title": "QUIC 保活间隔（秒）", "datatype": "integer"}, {"tab": "advanced", "kind": "Value", "key": "transport__quic__maxIdleTimeout", "title": "QUIC 空闲超时（秒）", "datatype": "integer"}, {"tab": "advanced", "kind": "Value", "key": "transport__quic__maxIncomingStreams", "title": "QUIC 最大入站流数", "datatype": "uinteger"}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__addr", "title": "监控监听地址（建议 127.0.0.1）", "datatype": "host"}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__port", "title": "监控端口（留空不启用）", "datatype": "port"}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__user", "title": "监控用户名"}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__password", "title": "监控密码", "password": true}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__tls__certFile", "title": "监控 TLS 证书", "datatype": "file"}, {"tab": "metrics", "kind": "Value", "key": "metricsServer__tls__keyFile", "title": "监控 TLS 私钥", "datatype": "file"}]}, {"tabs": {}, "fields": [{"tab": null, "kind": "Value", "key": "alias", "title": "别名"}, {"tab": null, "kind": "Value", "key": "serverAddr", "title": "服务端地址", "help": "地址或域名（支持IPv6）", "placeholder": "0.0.0.0"}, {"tab": null, "kind": "Value", "key": "serverPort", "title": "服务端端口", "help": "依据“通信协议“设定的类型进行填写，例如：协议tcp、kcp、quic分别对应frps的“bindPort”、“kcpBindPort”、“quicBindPort”", "datatype": "port", "placeholder": "7000"}, {"tab": null, "kind": "ListValue", "key": "auth__method", "title": "鉴权方式", "help": "留空默认 token。使用文件时优先读取文件，忽略手填令牌。", "choices": [["", "（空）"], ["token", ""], ["oidc", ""]]}, {"tab": null, "kind": "Value", "key": "auth__token", "title": "鉴权令牌", "password": true, "when": [{"auth__method": ""}, {"auth__method": "token"}]}, {"tab": null, "kind": "Value", "key": "auth__additionalScopes", "title": "扩展鉴权范围（HeartBeats, NewWorkConns）"}, {"tab": null, "kind": "Value", "key": "auth__tokenSource__file__path", "title": "令牌文件（优先于手填令牌）", "datatype": "file", "when": [{"auth__method": ""}, {"auth__method": "token"}]}, {"tab": null, "kind": "Value", "key": "auth__oidc__clientID", "title": "OIDC 客户端 ID", "when": [{"auth__method": "oidc"}]}, {"tab": null, "kind": "Value", "key": "auth__oidc__clientSecret", "title": "OIDC 客户端密钥", "password": true, "when": [{"auth__method": "oidc"}]}, {"tab": null, "kind": "Value", "key": "auth__oidc__audience", "title": "OIDC 受众", "when": [{"auth__method": "oidc"}]}, {"tab": null, "kind": "Value", "key": "auth__oidc__scope", "title": "OIDC 授权范围", "when": [{"auth__method": "oidc"}]}, {"tab": null, "kind": "Value", "key": "auth__oidc__tokenEndpointURL", "title": "OIDC 令牌端点 URL", "when": [{"auth__method": "oidc"}]}, {"tab": null, "kind": "Value", "key": "auth__oidc__trustedCaFile", "title": "OIDC CA 证书", "datatype": "file", "when": [{"auth__method": "oidc"}]}, {"tab": null, "kind": "Value", "key": "auth__oidc__proxyURL", "title": "OIDC 代理 URL", "when": [{"auth__method": "oidc"}]}, {"tab": null, "kind": "Flag", "key": "transport__tcpMux", "title": "关闭 TCP 复用", "help": "Frpc 默认开启 tcpMux。提示：frpc 和 frps 要作相同设置", "enabled": "false", "disabled": ""}, {"tab": null, "kind": "Value", "key": "transport__tcpMuxKeepaliveInterval", "title": "tcpMux心跳检查间隔秒数", "datatype": "uinteger", "placeholder": "30", "when": [{"transport__tcpMux": ""}]}]}, {"tabs": {}, "fields": [{"tab": null, "kind": "Flag", "key": "enabled", "title": "启用"}, {"tab": null, "kind": "Value", "key": "name", "title": "代理名称", "help": "规则的名称不要重复", "choices": [["ssh", ""], ["web", ""], ["dns", ""], ["plugin_", ""], ["secret_", ""], ["p2p_", ""]]}, {"tab": null, "kind": "Value", "key": "type", "title": "类型", "choices": [["tcp", ""], ["udp", ""], ["http", ""], ["https", ""], ["stcp", ""], ["xtcp", ""], ["sudp", ""], ["tcpmux", ""]]}, {"tab": null, "kind": "Value", "key": "PlUgIn_type", "title": "插件类型", "help": "插件类型要与代理类型相匹配，请参阅官方文档", "choices": [["", "（空）"], ["unix_domain_socket", ""], ["http_proxy", ""], ["socks5", ""], ["static_file", ""], ["https2http", ""], ["https2https", ""], ["http2https", ""], ["http2http", ""], ["tls2raw", ""]]}, {"tab": null, "kind": "Value", "key": "unixPath", "title": "插件 - Unix域套接字地址", "datatype": "file", "when": [{"PlUgIn_type": "unix_domain_socket"}]}, {"tab": null, "kind": "Value", "key": "username", "title": "插件 - 用户", "when": [{"PlUgIn_type": "socks5"}]}, {"tab": null, "kind": "Value", "key": "password", "title": "插件 - 密码", "password": true, "when": [{"PlUgIn_type": "socks5"}]}, {"tab": null, "kind": "Value", "key": "localPath", "title": "插件 - 本地路径", "when": [{"PlUgIn_type": "static_file"}]}, {"tab": null, "kind": "Value", "key": "stripPrefix", "title": "插件 - 去除前缀", "when": [{"PlUgIn_type": "static_file"}]}, {"tab": null, "kind": "Value", "key": "PlUgIn_httpUser", "title": "插件 - HTTP 用户", "when": [{"PlUgIn_type": "http_proxy"}, {"PlUgIn_type": "static_file"}]}, {"tab": null, "kind": "Value", "key": "PlUgIn_httpPassword", "title": "插件 - HTTP 密码", "password": true, "when": [{"PlUgIn_type": "http_proxy"}, {"PlUgIn_type": "static_file"}]}, {"tab": null, "kind": "Value", "key": "localAddr", "title": "插件 - 本地地址", "when": [{"PlUgIn_type": "https2http"}, {"PlUgIn_type": "https2https"}, {"PlUgIn_type": "http2https"}, {"PlUgIn_type": "http2http"}, {"PlUgIn_type": "tls2raw"}]}, {"tab": null, "kind": "Value", "key": "crtPath", "title": "插件 - 证书路径", "datatype": "file", "when": [{"PlUgIn_type": "https2http"}, {"PlUgIn_type": "https2https"}, {"PlUgIn_type": "tls2raw"}]}, {"tab": null, "kind": "Value", "key": "keyPath", "title": "插件 - 私钥路径", "datatype": "file", "when": [{"PlUgIn_type": "https2http"}, {"PlUgIn_type": "https2https"}, {"PlUgIn_type": "tls2raw"}]}, {"tab": null, "kind": "Value", "key": "PlUgIn_hostHeaderRewrite", "title": "插件 - 主机头重写", "when": [{"PlUgIn_type": "https2http"}, {"PlUgIn_type": "https2https"}, {"PlUgIn_type": "http2https"}, {"PlUgIn_type": "http2http"}]}, {"tab": null, "kind": "Value", "key": "secretKey", "title": "安全密钥sk", "password": true, "when": [{"type": "stcp"}, {"type": "xtcp"}, {"type": "sudp"}]}, {"tab": null, "kind": "Value", "key": "multiplexer", "title": "复用器类型", "choices": [["httpconnect", ""]], "when": [{"type": "tcpmux"}]}, {"tab": null, "kind": "Flag", "key": "visitor", "title": "作为访客", "when": [{"type": "stcp"}, {"type": "xtcp"}, {"type": "sudp"}]}, {"tab": null, "kind": "Value", "key": "localIP", "title": "本地 IP", "datatype": "host", "when": [{"visitor": "", "PlUgIn_type": ""}]}, {"tab": null, "kind": "Value", "key": "localPort", "title": "本地端口", "when": [{"visitor": "", "PlUgIn_type": ""}]}, {"tab": null, "kind": "Value", "key": "remotePort", "title": "远程端口", "when": [{"type": "tcp"}, {"type": "udp"}]}, {"tab": null, "kind": "Value", "key": "serverName", "title": "服务端名称", "when": [{"visitor": "1"}]}, {"tab": null, "kind": "Value", "key": "serverUser", "title": "服务端用户", "help": "要访问的 proxy 所属的用户名, 若为空，默认为当前用户", "when": [{"visitor": "1"}]}, {"tab": null, "kind": "Value", "key": "bindAddr", "title": "绑定地址", "datatype": "host", "when": [{"visitor": "1"}]}, {"tab": null, "kind": "Value", "key": "bindPort", "title": "绑定端口", "datatype": "integer", "when": [{"visitor": "1"}]}, {"tab": null, "kind": "Value", "key": "allowUsers", "title": "允许的访客用户", "help": "若留空，默认只允许同一用户下的 visitor 访问；若指定具体用户，用英文逗号隔开，例如简写为：user1, user2 即可，后台会转换格式", "choices": [["", "（空）"], ["*", "所有用户"]], "when": [{"visitor": "", "type": "xtcp"}, {"visitor": "", "type": "stcp"}, {"visitor": "", "type": "sudp"}]}, {"tab": null, "kind": "Flag", "key": "keepTunnelOpen", "title": "保持隧道打开", "help": "定期检查隧道状态并尝试保持打开。默认关闭", "enabled": "true", "disabled": "", "when": [{"visitor": "1", "type": "xtcp"}]}, {"tab": null, "kind": "Value", "key": "maxRetriesAnHour", "title": "每小时尝试次数", "placeholder": "8", "datatype": "integer", "when": [{"keepTunnelOpen": "true"}]}, {"tab": null, "kind": "Value", "key": "minRetryInterval", "title": "最小重试间隔秒数", "placeholder": "90", "datatype": "integer", "when": [{"keepTunnelOpen": "true"}]}, {"tab": null, "kind": "Value", "key": "httpUser", "title": "HTTP 用户", "when": [{"type": "http"}, {"type": "tcpmux"}]}, {"tab": null, "kind": "Value", "key": "httpPassword", "title": "HTTP 密码", "password": true, "when": [{"type": "http"}, {"type": "tcpmux"}]}, {"tab": null, "kind": "Value", "key": "subdomain", "title": "子域名", "when": [{"type": "http"}, {"type": "https"}, {"type": "tcpmux"}]}, {"tab": null, "kind": "Value", "key": "customDomains", "title": "自定义域名列表", "when": [{"type": "http"}, {"type": "https"}, {"type": "tcpmux"}]}, {"tab": null, "kind": "Value", "key": "locations", "title": "location 配置", "help": "指定具体路径，用英文逗号隔开，例如简写为：/, /pic 即可，后台会转换格式", "when": [{"type": "http"}]}, {"tab": null, "kind": "Value", "key": "hostHeaderRewrite", "title": "主机头重写", "when": [{"type": "http"}]}, {"tab": null, "kind": "Value", "key": "transport__bandwidthLimit", "title": "带宽限流大小", "help": "单位为 MB 或 KB，例如：3MB"}, {"tab": null, "kind": "ListValue", "key": "transport__bandwidthLimitMode", "title": "带宽限流类型", "help": "留空默认：client", "choices": [["", "（空）"], ["server", ""], ["client", ""]]}, {"tab": null, "kind": "Flag", "key": "transport__useEncryption", "title": "使用加密", "help": "更安全，但消耗更多系统资源，默认关闭。注意：frp全局默认启用TLS加密，若未禁用，除xtcp外，此处不应开启（重复加密）", "enabled": "true", "disabled": ""}, {"tab": null, "kind": "Flag", "key": "transport__useCompression", "title": "使用压缩", "help": "降低数据流量，但消耗更多系统资源，默认关闭", "enabled": "true", "disabled": ""}, {"tab": null, "kind": "ListValue", "key": "transport__proxyProtocolVersion", "title": "代理协议版本", "choices": [["", "（无）"], ["v1", ""], ["v2", ""]], "when": [{"type": "tcp"}, {"type": "http"}, {"type": "https"}, {"type": "stcp", "visitor": ""}, {"type": "xtcp", "visitor": ""}, {"type": "tcpmux"}]}, {"tab": null, "kind": "Value", "key": "loadBalancer__group", "title": "负载均衡分组名", "when": [{"type": "tcp"}, {"type": "http"}, {"type": "tcpmux"}]}, {"tab": null, "kind": "Value", "key": "loadBalancer__groupKey", "title": "负载均衡分组密钥", "when": [{"type": "tcp"}, {"type": "http"}, {"type": "tcpmux"}]}, {"tab": null, "kind": "ListValue", "key": "healthCheck__type", "title": "健康检查 - 类型", "choices": [["", "（空）"], ["tcp", ""], ["http", ""]], "when": [{"type": "tcp"}, {"type": "http"}]}, {"tab": null, "kind": "Value", "key": "healthCheck__path", "title": "健康检查 - http接口路径", "when": [{"healthCheck__type": "http"}]}, {"tab": null, "kind": "Value", "key": "healthCheck__timeoutSeconds", "title": "健康检查 - 超时秒数", "datatype": "uinteger", "placeholder": "3", "when": [{"healthCheck__type": "tcp"}, {"healthCheck__type": "http"}]}, {"tab": null, "kind": "Value", "key": "healthCheck__maxFailed", "title": "健康检查 - 最大失败次数", "datatype": "uinteger", "placeholder": "3", "when": [{"healthCheck__type": "tcp"}, {"healthCheck__type": "http"}]}, {"tab": null, "kind": "Value", "key": "healthCheck__intervalSeconds", "title": "健康检查 - 间隔秒数", "datatype": "uinteger", "placeholder": "10", "when": [{"healthCheck__type": "tcp"}, {"healthCheck__type": "http"}]}, {"tab": null, "kind": "ListValue", "key": "protocol", "title": "XTCP 传输协议", "choices": [["", "默认"], ["quic", ""], ["kcp", ""]], "when": [{"visitor": "1", "type": "xtcp"}]}, {"tab": null, "kind": "Value", "key": "fallbackTo", "title": "回退访问者名称", "when": [{"visitor": "1", "type": "xtcp"}]}, {"tab": null, "kind": "Value", "key": "fallbackTimeoutMs", "title": "回退超时（毫秒）", "datatype": "uinteger", "when": [{"visitor": "1", "type": "xtcp"}]}, {"tab": null, "kind": "Value", "key": "routeByHTTPUser", "title": "按 HTTP 用户路由", "when": [{"type": "http"}, {"type": "tcpmux"}]}, {"tab": null, "kind": "ListValue", "key": "enableHTTP2", "title": "插件启用 HTTP/2", "choices": [["", "默认"], ["true", ""], ["false", ""]], "when": [{"PlUgIn_type": "https2http"}, {"PlUgIn_type": "https2https"}]}, {"tab": null, "kind": "DynamicList", "key": "requestHeaders", "title": "HTTP 请求头（每行 名称=值）", "when": [{"type": "http"}]}, {"tab": null, "kind": "DynamicList", "key": "responseHeaders", "title": "HTTP 响应头（每行 名称=值）", "when": [{"type": "http"}]}, {"tab": null, "kind": "DynamicList", "key": "extra_options", "title": "额外选项 1", "help": "点击添加列表1，写入 [[proxies]] 或 [[visitors]] 末尾，一行一条，格式错误可能无法启动服务", "placeholder": "option = value"}, {"tab": null, "kind": "DynamicList", "key": "extra_options_plugin", "title": "额外选项 2", "help": "点击添加列表2，写入插件功能 [proxies.plugin] 末尾...", "placeholder": "option = value"}]}]</script>
+    <script>
+      const $ = (s) => document.querySelector(s),
+        esc = (x) =>
+          String(x)
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll('"', "&quot;");
+      const paths = [
+        "M3 4h18v12H3z M8 20h8 M12 16v4",
+        "M3 6h18v12H3z M7 10l3 2-3 2 M13 14h4",
+        "M2 12h20 M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M12 2q-9 10 0 20Q21 12 12 2",
+        "M12 2l9 4v6q0 6-9 10-9-4-9-10V6z M8 12l3 3 5-6",
+        "M3 4h18v6H3z M3 14h18v6H3z M7 7h1 M7 17h1",
+        "M12 5v14 M5 12h14",
+        "M14 5l5 5 M4 20l5-1L21 7l-5-5L4 14z",
+      ];
+      const icon = (i) =>
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="' +
+        paths[i] +
+        '"/></svg>';
+      let side = 0,
+        tab = 0,
+        draft = {
+          on: [true, true],
+          rules: [
+            ["家庭 NAS", "tcp", "192.168.1.10", 5000, 15000, true],
+            ["远程终端", "tcp", "192.168.1.1", 22, 6000, true],
+            [
+              "个人博客",
+              "https",
+              "192.168.1.20",
+              443,
+              "blog.example.org",
+              true,
+            ],
+            ["WireGuard", "udp", "192.168.1.1", 51820, 51820, true],
+            [
+              "测试站点",
+              "http",
+              "192.168.1.30",
+              8080,
+              "dev.example.org",
+              false,
+            ],
+          ],
+        },
+        saved = structuredClone(draft);
+      const forms = JSON.parse($("#forms").textContent);
+      const tabs = [
+        ["设置", "规则", "服务器", "查看配置", "查看日志"],
+        ["设置", "查看配置", "查看日志"],
+      ];
+      const types = forms[3].fields
+        .find((f) => f.key === "type")
+        .choices.map((c) => c[0]);
+      let group = ["general", "general"];
+      draft.settings = [
+        {
+          enabled: "1",
+          server: "s1",
+          loginFailExit: "false",
+          transport__protocol: "websocket",
+        },
+        {
+          enabled: "1",
+          bindAddr: "0.0.0.0",
+          bindPort: "7000",
+          vhostHTTPPort: "80",
+          vhostHTTPSPort: "443",
+        },
+      ];
+      draft.servers = [
+        {
+          id: "s1",
+          alias: "主服务器",
+          serverAddr: "frp.example.org",
+          serverPort: "7000",
+          auth__method: "token",
+        },
+      ];
+      draft.rules = draft.rules.map(
+        ([name, type, localIP, localPort, target, on]) => ({
+          name,
+          type,
+          localIP,
+          localPort: String(localPort),
+          [type.startsWith("http") ? "customDomains" : "remotePort"]:
+            String(target),
+          enabled: on ? "1" : "",
+        }),
+      );
+      saved = structuredClone(draft);
+      function activeServer() {
+        return (
+          draft.servers.find((s) => s.id === draft.settings[0].server) || {}
+        );
+      }
+      function visible(f, data) {
+        return (
+          !f.when ||
+          f.when.some((cond) =>
+            Object.entries(cond).every(([k, v]) => (data[k] ?? "") === v),
+          )
+        );
+      }
+      function form(el, index, data, section) {
+        const fields = forms[index].fields.filter(
+          (f) => !section || f.tab === section,
+        );
+        el.innerHTML = fields
+          .map((f) => {
+            let v = data[f.key] ?? f.default ?? "",
+              choices = f.choices || [],
+              control;
+            if (f.key === "run_user")
+              choices = [...choices, ["root"], ["nobody"]];
+            if (f.key === "server")
+              choices = [
+                ...choices,
+                ...draft.servers.map((s) => [s.id, s.alias || s.serverAddr]),
+              ];
+            const opts = choices
+              .map(
+                ([k, t]) =>
+                  `<option value="${esc(k)}" ${v === k ? "selected" : ""}>${esc(t || k)}</option>`,
+              )
+              .join("");
+            if (f.kind === "Flag")
+              control = `<input type="checkbox" ${v === (f.enabled ?? "1") ? "checked" : ""}>`;
+            else if (
+              f.kind === "ListValue" ||
+              ["type", "transport__protocol", "PlUgIn_type"].includes(f.key)
+            )
+              control = "<select>" + opts + "</select>";
+            else if (f.kind === "DynamicList")
+              control = `<textarea rows="2" placeholder="${esc(f.placeholder || "每行一项")}">${esc(v)}</textarea>`;
+            else
+              control = `<input type="${f.password ? "password" : "text"}" value="${esc(v)}" placeholder="${esc(f.placeholder || "")}" ${opts ? 'list="list-' + index + "-" + f.key + '"' : ""}>${opts ? '<datalist id="list-' + index + "-" + f.key + '">' + opts + "</datalist>" : ""}`;
+            return `<label class="setting"><span>${esc(f.title)}</span><div>${control}${f.help ? "<small>" + esc(f.help) + "</small>" : ""}</div></label>`;
+          })
+          .join("");
+        function refresh() {
+          fields.forEach((f, i) => (el.children[i].hidden = !visible(f, data)));
+        }
+        fields.forEach((f, i) => {
+          const input = el.children[i].querySelector("input,select,textarea");
+          input.name = f.key;
+          input.oninput = () => {
+            data[f.key] =
+              f.kind === "Flag"
+                ? input.checked
+                  ? (f.enabled ?? "1")
+                  : (f.disabled ?? "")
+                : input.value;
+            refresh();
+            if (index < 2) {
+              summary();
+              dirty();
+            }
+          };
+        });
+        refresh();
+      }
+      function settings(view) {
+        view.innerHTML =
+          '<div class="pad"><h2>' +
+          (side ? "Frps" : "Frpc") +
+          ' - 通用设置</h2><div class="line groups">' +
+          Object.entries(forms[side].tabs)
+            .map(
+              ([k, t]) =>
+                `<button class="${group[side] === k ? "primary" : ""}" onclick="group[side]='${k}';render()">${t}</button>`,
+            )
+            .join("") +
+          '</div><div id="fields"></div></div>';
+        form($("#fields"), side, draft.settings[side], group[side]);
+      }
+      function servers(view) {
+        view.innerHTML =
+          '<div class="pad"><div class="line"><h2>服务器</h2><button class="primary push" onclick="edit(-1,true)">添加服务器</button></div>' +
+          draft.servers
+            .map(
+              (s, i) =>
+                `<div class="line server"><strong>${esc(s.alias || s.serverAddr)}</strong><small>${esc(s.serverAddr)}:${esc(s.serverPort)} · ${esc(s.auth__method || "token")}</small>${s === activeServer() ? '<span class="ok">当前选择</span>' : ""}<button class="link push" onclick="edit(${i},true)">编辑</button></div>`,
+            )
+            .join("") +
+          "</div>";
+      }
+      function config() {
+        const s = draft.settings[side],
+          lines = [];
+        function add(index, data) {
+          for (const f of forms[index].fields) {
+            let k = f.key,
+              v = data[k];
+            if (
+              !v ||
+              !visible(f, data) ||
+              [
+                "server",
+                "alias",
+                "enabled",
+                "client_file",
+                "run_user",
+                "enable_logging",
+                "std_redirect",
+                "set_firewall",
+                "tcp_ports",
+                "udp_ports",
+                "visitor",
+              ].includes(k)
+            )
+              continue;
+            if (f.password || /proxyURL|extra_options|Headers/.test(k))
+              continue;
+            if (
+              [
+                "customDomains",
+                "locations",
+                "allowUsers",
+                "auth__additionalScopes",
+              ].includes(k)
+            )
+              v = v.split(/[,\s]+/);
+            else if (["integer", "uinteger", "port"].includes(f.datatype))
+              v = Number(v);
+            else if (["true", "false"].includes(v)) v = v === "true";
+            lines.push(
+              k.replace("PlUgIn_", "plugin.").replaceAll("__", ".") +
+                " = " +
+                JSON.stringify(v),
+            );
+          }
+        }
+        add(side, s);
+        if (!side) {
+          add(2, activeServer());
+          for (const r of draft.rules)
+            if (r.enabled) {
+              lines.push(
+                "",
+                r.visitor && ["stcp", "xtcp", "sudp"].includes(r.type)
+                  ? "[[visitors]]"
+                  : "[[proxies]]",
+              );
+              add(3, r);
+            }
+        }
+        return [
+          "# 模拟配置，仅展示部分字段，省略密码和自定义内容",
+          ...lines,
+        ].join("\n");
+      }
+
+      function dirty() {
+        const changed = JSON.stringify(saved) !== JSON.stringify(draft);
+        $("#pending").textContent = changed ? "有未应用的更改" : "";
+        $("#notice").textContent = "";
+        document
+          .querySelectorAll("main footer button")
+          .forEach((b) => (b.disabled = !changed));
+      }
+      function choose(i) {
+        side = i;
+        tab = 0;
+        render();
+      }
+      function summary() {
+        let selected = activeServer(),
+          s = side
+            ? [
+                draft.settings[1].bindAddr || "0.0.0.0",
+                draft.settings[1].bindPort || 7000,
+              ]
+            : [selected.serverAddr || "未选择", selected.serverPort || "—"],
+          on = draft.on[side];
+        $(".status").innerHTML =
+          '<div><small>服务状态</small><b class="dot ' +
+          (on ? "ok" : "muted") +
+          '">' +
+          (on ? "运行中" : "已停止") +
+          "</b></div><div><small>" +
+          (side ? "监听地址" : "服务端地址") +
+          "</small><b>" +
+          esc(s[0]) +
+          ":" +
+          esc(s[1]) +
+          "</b></div><div><small>" +
+          (side ? "客户端连接" : "已启用规则") +
+          "</small><b>" +
+          (side
+            ? on
+              ? "3 台"
+              : "0 台"
+            : draft.rules.filter((r) => r.enabled).length +
+              " / " +
+              draft.rules.length) +
+          '</b></div><button onclick="draft.on[side]=!draft.on[side];render()">' +
+          (on ? "停止服务" : "启动服务") +
+          "</button>";
+      }
+      function render() {
+        dirty();
+        summary();
+        document
+          .querySelectorAll(".segment button")
+          .forEach((b, i) => (b.className = i === side ? "primary" : ""));
+        $("nav").innerHTML = tabs[side]
+          .map(
+            (t, i) =>
+              '<button class="' +
+              (tab === i ? "active" : "") +
+              '" onclick="tab=' +
+              i +
+              ';render()">' +
+              t +
+              "</button>",
+          )
+          .join("");
+        const view = $("#content");
+        if (!tab) return settings(view);
+        if (!side && tab === 2) return servers(view);
+        if (!side && tab === 1) {
+          view.innerHTML =
+            '<div class="line tools"><h2>代理规则</h2><input class="push" type="search" placeholder="搜索名称、地址或端口" oninput="rows()"><select aria-label="筛选协议" onchange="rows()"><option value="">全部协议</option>' +
+            options(types) +
+            '</select><button class="primary" onclick="edit(-1)">' +
+            icon(5) +
+            "添加规则</button></div><table><thead><tr><th>启用</th><th>规则名称</th><th>协议</th><th>本地地址</th><th>远程端口 / 域名</th><th>操作</th></tr></thead><tbody></tbody></table>";
+          rows();
+          return;
+        }
+        view.innerHTML =
+          '<div class="pad"><h2>' +
+          tabs[side][tab] +
+          " · " +
+          (side ? "frps" : "frpc") +
+          "</h2><pre></pre></div>";
+        view.querySelector("pre").textContent =
+          tabs[side][tab] === "查看配置"
+            ? config()
+            : [
+                "10:20:01  [I]  已加载配置文件",
+                "10:20:02  [I]  " +
+                  (side ? "开始监听客户端连接" : "已连接服务端"),
+                "10:20:03  [I]  " +
+                  (draft.on[side] ? "服务运行中" : "服务已停止"),
+              ].join(String.fromCharCode(10));
+      }
+      function options(list, v) {
+        return list
+          .map(
+            (x) =>
+              '<option value="' +
+              x +
+              '" ' +
+              (x === v ? "selected" : "") +
+              ">" +
+              x.toUpperCase() +
+              "</option>",
+          )
+          .join("");
+      }
+      function rows() {
+        const q = $(".tools input").value.toLowerCase(),
+          p = $(".tools select").value;
+        $("tbody").innerHTML =
+          draft.rules
+            .map((r, i) => {
+              const {
+                  name: n = "",
+                  type: t,
+                  localIP: a = "—",
+                  localPort: b = "—",
+                  enabled: on,
+                } = r,
+                c = ["tcp", "udp"].includes(t)
+                  ? r.remotePort || "—"
+                  : r.customDomains || r.subdomain || r.serverName || "—";
+              if (
+                (p && p !== t) ||
+                ![n, a, b, c].join(" ").toLowerCase().includes(q)
+              )
+                return "";
+              return (
+                '<tr><td><input class="switch" aria-label="启用 ' +
+                esc(n) +
+                '" type="checkbox" ' +
+                (on ? "checked" : "") +
+                ' onchange="draft.rules[' +
+                i +
+                '].enabled=this.checked?String(1):String();summary();dirty()"></td><td><div class="line"><span class="icon ' +
+                t +
+                '">' +
+                icon(
+                  t === "udp" ? 3 : t.startsWith("http") ? 2 : b === 22 ? 1 : 4,
+                ) +
+                "</span><strong>" +
+                esc(n) +
+                '</strong></div></td><td><span class="tag ' +
+                t +
+                '">' +
+                t.toUpperCase() +
+                '</span></td><td data-label="本地地址">' +
+                esc(a) +
+                ":" +
+                esc(b) +
+                '</td><td data-label="远程入口">' +
+                esc(c) +
+                '</td><td><button class="link" onclick="edit(' +
+                i +
+                ')">' +
+                icon(6) +
+                "编辑</button></td></tr>"
+              );
+            })
+            .join("") ||
+          '<tr><td colspan="6" style="text-align:center">没有匹配的规则</td></tr>';
+      }
+      function edit(i, server = false) {
+        const list = server ? draft.servers : draft.rules;
+        const data = structuredClone(
+          list[i] ||
+            (server
+              ? { id: crypto.randomUUID(), serverPort: "7000" }
+              : { enabled: "1", type: "tcp", localIP: "127.0.0.1" }),
+        );
+        const label = server ? "服务器" : "代理规则";
+        const f = $("#editor");
+        f.innerHTML =
+          "<h2>" +
+          (i < 0 ? "添加" : "编辑") +
+          label +
+          '</h2><div id="detail"></div><footer>' +
+          (i < 0
+            ? ""
+            : '<button type="button" class="link red">删除' +
+              label +
+              "</button>") +
+          '<button type="button" class="push" onclick="this.form.parentElement.close()">取消</button><button class="primary">确定</button></footer>';
+        form($("#detail"), server ? 2 : 3, data);
+        if (i >= 0)
+          f.querySelector(".red").onclick = () => {
+            if (server && list[i] === activeServer())
+              draft.settings[0].server = "";
+            list.splice(i, 1);
+            finish();
+          };
+        f.onsubmit = (e) => {
+          e.preventDefault();
+          list[i < 0 ? list.length : i] = data;
+          finish();
+        };
+        $("dialog").showModal();
+        $("dialog").scrollTop = 0;
+      }
+
+      function finish() {
+        $("dialog").close();
+        render();
+      }
+      function resetDraft() {
+        draft = structuredClone(saved);
+        render();
+      }
+      function applyDraft() {
+        const el = $("#content :invalid");
+        if (el) return el.reportValidity();
+        draft.on = draft.settings.map((s) => s.enabled === "1");
+        saved = structuredClone(draft);
+        render();
+        $("#notice").textContent = "已模拟应用，刷新页面可恢复示例数据。";
+      }
+      $("dialog").onclose = () => $("#editor").replaceChildren();
+      choose(0);
+    </script>
+  </body>
+</html>

@@ -20,11 +20,13 @@ local function frps_version()
 		fs.chmod(file, 755)
 	end
 
-	local version = util.trim(sys.exec("%s -v 2>/dev/null" % file))
+	local version = util.trim(sys.exec("%s -v 2>/dev/null" % util.shellquote(file)))
 	if version == "" then
 		return "<em style=\"color: red;\">%s</em>" % translate("未能获取到版本信息")
 	end
-	if version < "0.52.0" then
+	local major, minor = version:match("^v?(%d+)%.(%d+)")
+	if not major then return translate("无法识别版本号") end
+	if tonumber(major) == 0 and tonumber(minor) < 52 then
 		return "<em style=\"color: red;\">%s</em>" % translatef("升级至 0.52.0 或以上才支持toml配置文件，当前版本：%s", version)
 	end
 	return translatef("版本: %s", version)
@@ -46,6 +48,7 @@ s.anonymous = true
 s:tab("general", translate("常规选项"))
 s:tab("basic", translate("基础选项"))
 s:tab("advanced", translate("高级选项"))
+s:tab("metrics", translate("监控服务"))
 s:tab("dashboard", translate("管理面板选项"))
 
 o = s:taboption("general", Flag, "enabled", translate("启用"))
@@ -110,7 +113,7 @@ o.datatype = "integer"
 o.placeholder = "7000"
 
 o = s:taboption("basic", ListValue, "auth__method", translate("鉴权方式"),
-	translate("留空默认 token，若用 oidc 请使用“高级选项”中的 “额外选项” 添加参数"))
+	translate("留空默认 token。使用文件时优先读取文件，忽略手填令牌。"))
 o:value("", translate("（空）"))
 o:value("token")
 o:value("oidc")
@@ -119,6 +122,20 @@ o = s:taboption("basic", Value, "auth__token", translate("鉴权令牌"))
 o.password = true
 o:depends("auth__method", "")
 o:depends("auth__method", "token")
+
+o = s:taboption("basic", Value, "auth__additionalScopes", translate("扩展鉴权范围（HeartBeats, NewWorkConns）"))
+
+o = s:taboption("basic", Value, "auth__tokenSource__file__path", translate("令牌文件（优先于手填令牌）"))
+o.datatype = "file"
+o:depends("auth__method", "")
+o:depends("auth__method", "token")
+
+o = s:taboption("basic", Value, "auth__oidc__issuer", translate("OIDC 签发者"))
+o:depends("auth__method", "oidc")
+
+o = s:taboption("basic", Value, "auth__oidc__audience", translate("OIDC 受众"))
+o:depends("auth__method", "oidc")
+
 
 o = s:taboption("basic", Flag, "transport__tcpMux", translate("关闭 TCP 复用"),
 	translate("Frps 默认开启 tcpMux。提示：frpc 和 frps 要作相同设置"))
@@ -197,6 +214,56 @@ o.password = true
 o = s:taboption("dashboard", Value, "webServer__tls__certFile", translate("TLS证书文件路径"), translate("证书和密钥都配置表示面板开启TLS；都留空即不开启"))
 o.datatype = "file"
 o = s:taboption("dashboard", Value, "webServer__tls__keyFile", translate("TLS密钥文件路径"))
+o.datatype = "file"
+
+
+o = s:taboption("advanced", Value, "udpPacketSize", translate("UDP 数据包大小（两端保持一致）"))
+o.datatype = "uinteger"
+
+o = s:taboption("advanced", Value, "tcpmuxHTTPConnectPort", translate("TCPMUX HTTP CONNECT 端口"))
+o.datatype = "port"
+
+o = s:taboption("advanced", ListValue, "tcpmuxPassthrough", translate("TCPMUX 透传"))
+o:value("", translate("默认"))
+o:value("true")
+o:value("false")
+
+o = s:taboption("advanced", Value, "vhostHTTPTimeout", translate("HTTP 响应超时（秒）"))
+o.datatype = "uinteger"
+
+o = s:taboption("advanced", Value, "custom404Page", translate("自定义 404 页面"))
+o.datatype = "file"
+
+o = s:taboption("advanced", Value, "userConnTimeout", translate("用户连接超时（秒）"))
+o.datatype = "uinteger"
+
+o = s:taboption("advanced", Value, "transport__tcpKeepalive", translate("TCP 保活（秒）"))
+o.datatype = "integer"
+
+o = s:taboption("advanced", Value, "transport__quic__keepalivePeriod", translate("QUIC 保活间隔（秒）"))
+o.datatype = "integer"
+
+o = s:taboption("advanced", Value, "transport__quic__maxIdleTimeout", translate("QUIC 空闲超时（秒）"))
+o.datatype = "integer"
+
+o = s:taboption("advanced", Value, "transport__quic__maxIncomingStreams", translate("QUIC 最大入站流数"))
+o.datatype = "uinteger"
+
+o = s:taboption("metrics", Value, "metricsServer__addr", translate("监控监听地址（建议 127.0.0.1）"))
+o.datatype = "host"
+
+o = s:taboption("metrics", Value, "metricsServer__port", translate("监控端口（留空不启用）"))
+o.datatype = "port"
+
+o = s:taboption("metrics", Value, "metricsServer__user", translate("监控用户名"))
+
+o = s:taboption("metrics", Value, "metricsServer__password", translate("监控密码"))
+o.password = true
+
+o = s:taboption("metrics", Value, "metricsServer__tls__certFile", translate("监控 TLS 证书"))
+o.datatype = "file"
+
+o = s:taboption("metrics", Value, "metricsServer__tls__keyFile", translate("监控 TLS 私钥"))
 o.datatype = "file"
 
 return m

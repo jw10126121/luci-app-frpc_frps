@@ -38,11 +38,13 @@ local function frpc_version()
 		fs.chmod(file, 755)
 	end
 
-	local version = util.trim(sys.exec("%s -v 2>/dev/null" % file))
+	local version = util.trim(sys.exec("%s -v 2>/dev/null" % util.shellquote(file)))
 	if version == "" then
 		return "<em style=\"color: red;\">%s</em>" % translate("未能获取到版本信息")
 	end
-	if version < "0.52.0" then
+	local major, minor = version:match("^v?(%d+)%.(%d+)")
+	if not major then return translate("无法识别版本号") end
+	if tonumber(major) == 0 and tonumber(minor) < 52 then
 		return "<em style=\"color: red;\">%s</em>" % translatef("升级至 0.52.0 或以上才支持 toml 配置文件，当前版本：%s", version)
 	end
 	return translatef("版本: %s", version)
@@ -63,6 +65,7 @@ s.anonymous = true
 
 s:tab("general", translate("常规选项"))
 s:tab("advanced", translate("高级选项"))
+s:tab("metrics", translate("监控服务"))
 s:tab("manage", translate("管理选项"))
 
 o = s:taboption("general", Flag, "enabled", translate("启用"))
@@ -213,5 +216,53 @@ o = s:taboption("manage", Value, "webServer__user", translate("管理用户"))
 
 o = s:taboption("manage", Value, "webServer__password", translate("管理密码"))
 o.password = true
+
+
+o = s:taboption("advanced", Value, "udpPacketSize", translate("UDP 数据包大小（两端保持一致）"))
+o.datatype = "uinteger"
+
+o = s:taboption("advanced", Value, "clientID", translate("客户端标识"))
+
+o = s:taboption("advanced", ListValue, "transport__wireProtocol", translate("内部通信协议（v2 需服务端支持）"))
+o:value("", translate("默认"))
+o:value("v1")
+o:value("v2")
+
+o = s:taboption("advanced", Value, "transport__connectServerLocalIP", translate("连接服务端的本地 IP"))
+o.datatype = "ipaddr"
+
+o = s:taboption("advanced", Value, "transport__dialServerTimeout", translate("连接超时（秒）"))
+o.datatype = "integer"
+
+o = s:taboption("advanced", Value, "transport__dialServerKeepalive", translate("TCP 保活（秒）"))
+o.datatype = "integer"
+
+o = s:taboption("advanced", ListValue, "transport__tls__useSystemCa", translate("使用系统 CA 证书"))
+o:value("", translate("默认"))
+o:value("true")
+o:value("false")
+
+o = s:taboption("metrics", Value, "metricsServer__addr", translate("监控监听地址（建议 127.0.0.1）"))
+o.datatype = "host"
+
+o = s:taboption("metrics", Value, "metricsServer__port", translate("监控端口（留空不启用）"))
+o.datatype = "port"
+
+o = s:taboption("metrics", Value, "metricsServer__user", translate("监控用户名"))
+
+o = s:taboption("metrics", Value, "metricsServer__password", translate("监控密码"))
+o.password = true
+
+o = s:taboption("metrics", Value, "metricsServer__tls__certFile", translate("监控 TLS 证书"))
+o.datatype = "file"
+
+o = s:taboption("metrics", Value, "metricsServer__tls__keyFile", translate("监控 TLS 私钥"))
+o.datatype = "file"
+
+o = s:taboption("manage", Value, "webServer__tls__certFile", translate("管理 TLS 证书"))
+o.datatype = "file"
+
+o = s:taboption("manage", Value, "webServer__tls__keyFile", translate("管理 TLS 私钥"))
+o.datatype = "file"
 
 return m

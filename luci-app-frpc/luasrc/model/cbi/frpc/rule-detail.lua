@@ -168,6 +168,7 @@ o:depends("type", "http")
 o:depends("type", "tcpmux")
 
 o = s:option(Value, "httpPassword", translate("HTTP 密码"))
+o.password = true
 o:depends("type", "http")
 o:depends("type", "tcpmux")
 
@@ -186,7 +187,6 @@ o:depends("type", "http")
 
 o = s:option(Value, "hostHeaderRewrite", translate("主机头重写"))
 o:depends("type", "http")
-o:depends("type", "https")
 
 o = s:option(Value, "transport__bandwidthLimit", translate("带宽限流大小"), translate("单位为 MB 或 KB，例如：3MB"))
 o = s:option(ListValue, "transport__bandwidthLimitMode", translate("带宽限流类型"), translate("留空默认：client"))
@@ -252,6 +252,37 @@ o.datatype = "uinteger"
 o.placeholder = "10"
 o:depends("healthCheck__type", "tcp")
 o:depends("healthCheck__type", "http")
+
+
+o = s:option(ListValue, "protocol", translate("XTCP 传输协议"))
+o:value("", translate("默认"))
+o:value("quic")
+o:value("kcp")
+o:depends({visitor="1", type="xtcp"})
+
+o = s:option(Value, "fallbackTo", translate("回退访问者名称"))
+o:depends({visitor="1", type="xtcp"})
+
+o = s:option(Value, "fallbackTimeoutMs", translate("回退超时（毫秒）"))
+o.datatype = "uinteger"
+o:depends({visitor="1", type="xtcp"})
+
+o = s:option(Value, "routeByHTTPUser", translate("按 HTTP 用户路由"))
+o:depends("type", "http")
+o:depends("type", "tcpmux")
+
+o = s:option(ListValue, "enableHTTP2", translate("插件启用 HTTP/2"))
+o:value("", translate("默认"))
+o:value("true")
+o:value("false")
+o:depends("PlUgIn_type", "https2http")
+o:depends("PlUgIn_type", "https2https")
+
+o = s:option(DynamicList, "requestHeaders", translate("HTTP 请求头（每行 名称=值）"))
+o:depends("type", "http")
+
+o = s:option(DynamicList, "responseHeaders", translate("HTTP 响应头（每行 名称=值）"))
+o:depends("type", "http")
 
 o = s:option(DynamicList, "extra_options", translate("额外选项 1"),
 	translate("点击添加列表1，写入 [[proxies]] 或 [[visitors]] 末尾，一行一条，格式错误可能无法启动服务"))

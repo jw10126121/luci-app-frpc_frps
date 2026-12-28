@@ -28,7 +28,7 @@ o = s:option(Value, "serverPort", translate("服务端端口"), translate("依�
 o.datatype = "port"
 o.placeholder = "7000"
 
-o = s:option(ListValue, "auth__method", translate("鉴权方式"), translate("留空默认token，若用oidc请使用通用设置 - 高级选项中的 “额外选项” 添加参数"))
+o = s:option(ListValue, "auth__method", translate("鉴权方式"), translate("留空默认 token。使用文件时优先读取文件，忽略手填令牌。"))
 o:value("", translate("（空）"))
 o:value("token")
 o:value("oidc")
@@ -37,6 +37,37 @@ o = s:option(Value, "auth__token", translate("鉴权令牌"))
 o.password = true
 o:depends("auth__method", "")
 o:depends("auth__method", "token")
+
+o = s:option(Value, "auth__additionalScopes", translate("扩展鉴权范围（HeartBeats, NewWorkConns）"))
+
+o = s:option(Value, "auth__tokenSource__file__path", translate("令牌文件（优先于手填令牌）"))
+o.datatype = "file"
+o:depends("auth__method", "")
+o:depends("auth__method", "token")
+
+o = s:option(Value, "auth__oidc__clientID", translate("OIDC 客户端 ID"))
+o:depends("auth__method", "oidc")
+
+o = s:option(Value, "auth__oidc__clientSecret", translate("OIDC 客户端密钥"))
+o.password = true
+o:depends("auth__method", "oidc")
+
+o = s:option(Value, "auth__oidc__audience", translate("OIDC 受众"))
+o:depends("auth__method", "oidc")
+
+o = s:option(Value, "auth__oidc__scope", translate("OIDC 授权范围"))
+o:depends("auth__method", "oidc")
+
+o = s:option(Value, "auth__oidc__tokenEndpointURL", translate("OIDC 令牌端点 URL"))
+o:depends("auth__method", "oidc")
+
+o = s:option(Value, "auth__oidc__trustedCaFile", translate("OIDC CA 证书"))
+o.datatype = "file"
+o:depends("auth__method", "oidc")
+
+o = s:option(Value, "auth__oidc__proxyURL", translate("OIDC 代理 URL"))
+o:depends("auth__method", "oidc")
+
 
 o = s:option(Flag, "transport__tcpMux", translate("关闭 TCP 复用"), translate("Frpc 默认开启 tcpMux。提示：frpc 和 frps 要作相同设置"))
 o.enabled = "false"
