@@ -29,7 +29,7 @@ local function frps_version()
 	if tonumber(major) == 0 and tonumber(minor) < 52 then
 		return "<em style=\"color: red;\">%s</em>" % translatef("升级至 0.52.0 或以上才支持toml配置文件，当前版本：%s", version)
 	end
-	return translatef("版本: %s", version)
+	return translatef("frps 程序版本 %s", version)
 end
 
 m = Map("frps", "%s - %s" % { translate("Frps"), translate("通用设置") },

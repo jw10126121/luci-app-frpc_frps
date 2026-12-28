@@ -15,10 +15,11 @@ jobs:
           sudo apt-get install -y lua5.1 busybox
           find luci-app-* -name '*.lua' -exec luac5.1 -p {} +
           for script in luci-app-*/root/etc/init.d/*; do busybox ash -n "$script"; done
-      - name: Test generated TOML with frp 0.72.1
+      - name: Test generated TOML with packaged frp version
         run: |
-          release=frp_0.72.1_linux_amd64
-          url=https://github.com/fatedier/frp/releases/download/v0.72.1
+          version=$(sed -n 's/^PKG_VERSION:=//p' frp/Makefile)
+          release=frp_${version}_linux_amd64
+          url=https://github.com/fatedier/frp/releases/download/v$version
           curl --retry 3 -fsSLO "$url/$release.tar.gz"
           curl --retry 3 -fsSLO "$url/frp_sha256_checksums.txt"
           awk -v file="$release.tar.gz" '$2 == file' frp_sha256_checksums.txt | sha256sum -c -

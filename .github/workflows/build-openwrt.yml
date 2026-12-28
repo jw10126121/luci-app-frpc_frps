@@ -26,13 +26,20 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
       - name: 构建安装包
         env:
           OPENWRT_VERSION: ${{ matrix.version }}
-        run: sudo bash scripts/build-openwrt.sh "$OPENWRT_VERSION"
+        run: sudo FRP_BUILD_PATH="$PATH" bash scripts/build-openwrt.sh "$OPENWRT_VERSION"
       - name: 上传安装包
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: luci-app-frp-openwrt-${{ matrix.version }}-${{ matrix.format }}
+          name: frp-x86_64-openwrt-${{ matrix.version }}-${{ matrix.format }}
           path: dist/openwrt-${{ matrix.version }}/
           if-no-files-found: error

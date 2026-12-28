@@ -47,7 +47,7 @@ local function frpc_version()
 	if tonumber(major) == 0 and tonumber(minor) < 52 then
 		return "<em style=\"color: red;\">%s</em>" % translatef("升级至 0.52.0 或以上才支持 toml 配置文件，当前版本：%s", version)
 	end
-	return translatef("版本: %s", version)
+	return translatef("frpc 程序版本 %s", version)
 end
 
 m = Map("frpc", "%s - %s" % { translate("Frpc"), translate("通用设置") },

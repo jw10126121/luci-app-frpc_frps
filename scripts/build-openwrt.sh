@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-packages=(luci-app-frpc luci-app-frps)
+packages=(frpc frps luci-app-frpc luci-app-frps)
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if (( $# == 0 )); then
     set -- 24.10.8 25.12.6
@@ -27,15 +27,18 @@ if (( EUID == 0 )); then
         libssl-dev pkg-config python3 python3-setuptools rsync time unzip wget zlib1g-dev zstd
     workspace="$(mktemp -d)"
     trap 'rm -rf "$workspace"' EXIT
-    cp -R "$repo/luci-app-frpc" "$repo/luci-app-frps" "$repo/scripts" "$workspace/"
+    cp -R "$repo/frp" "$repo/luci-app-frpc" "$repo/luci-app-frps" "$repo/scripts" "$repo/tests" "$workspace/"
     chown -R nobody "$workspace"
-    runuser -u nobody -- env HOME="$workspace" \
+    runuser -u nobody -- env HOME="$workspace" PATH="${FRP_BUILD_PATH:-$PATH}" \
         bash "$workspace/scripts/build-openwrt.sh" "$@"
     mkdir -p "$repo/dist"
     cp -R "$workspace/dist/." "$repo/dist"
     exit
 fi
 
+go version
+node --version
+npm --version
 build_package() (
     version="$1"
     extension="$2"
@@ -62,13 +65,17 @@ build_package() (
     tar --zstd -xf "$archive"
     cd "${archive%.tar.zst}"
 
-    for package in "${packages[@]}"; do
+    for package in luci-app-frpc luci-app-frps; do
         pkg_dir="package/$package"
         mkdir -p "$pkg_dir"
         cp -a "$repo/$package/Makefile" "$repo/$package/luasrc" "$repo/$package/root" "$pkg_dir/"
         chmod 0755 "$pkg_dir/root/etc/init.d/${package#luci-app-}"
         find "$pkg_dir" -name .DS_Store -delete
     done
+
+    mkdir -p package/frp
+    cp "$repo/frp/Makefile" package/frp/
+    export FRP_SDK_AMD64=1
 
     # Keep the SDK's feed revisions. The release-tagged base feed can use a shallow clone.
     awk '
@@ -84,15 +91,28 @@ CONFIG_TARGET_x86_64=y
 CONFIG_ALL_NONSHARED=n
 CONFIG_ALL_KMODS=n
 CONFIG_ALL=n
+CONFIG_PACKAGE_frpc=m
+CONFIG_PACKAGE_frps=m
 CONFIG_PACKAGE_luci-app-frpc=m
 CONFIG_PACKAGE_luci-app-frps=m
 EOF
-    make defconfig
+    make FRP_SDK_AMD64=1 defconfig
+    grep -Fx 'CONFIG_TARGET_x86_64=y' .config
+    for recipe in frp luci-app-frpc luci-app-frps; do
+        make -j1 FRP_SDK_AMD64=1 "package/$recipe/compile" V=s
+    done
+    # Exercise the freshly built Linux binaries before collecting any packages.
+    frp_version=$(sed -n 's/^PKG_VERSION:=//p' "$repo/frp/Makefile")
+    binary_dir=$(find "$PWD/build_dir" -type d -path "*/frp-$frp_version/bin")
+    test -d "$binary_dir" || { echo "Missing or ambiguous FRP build directory" >&2; exit 1; }
+    for program in frpc frps; do
+        test "$("$binary_dir/$program" -v)" = "$frp_version"
+    done
+    (cd "$repo" && bash tests/config.sh "$binary_dir")
     mkdir -p "$output"
     files=()
     for package in "${packages[@]}"; do
         grep -Fx "CONFIG_PACKAGE_${package}=m" .config
-        make -j1 "package/$package/compile" V=s
         mapfile -t artifacts < <(find bin/packages -type f -name "${package}[-_]*.$extension")
         if (( ${#artifacts[@]} != 1 )); then
             echo "Expected one $package.$extension" >&2
