@@ -1,4 +1,4 @@
-name: 构建与发布 FRP
+name: 构建与发布 LuCI App FRP
 
 on:
   push:
@@ -55,7 +55,7 @@ jobs:
       - name: 上传安装包
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: frp-${{ matrix.arch }}-openwrt-${{ matrix.version }}-${{ matrix.format }}
+          name: luci-app-frp-full-${{ matrix.arch }}-openwrt-${{ matrix.version }}-${{ matrix.format }}
           path: dist/openwrt-${{ matrix.version }}/${{ matrix.arch }}/
           if-no-files-found: error
       - name: 提取通用 LuCI 插件
@@ -82,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          pattern: frp-*-openwrt-*
+          pattern: luci-app-frp-full-*-openwrt-*
           path: artifacts
       - name: 校验版本和安装包，生成发布附件
         run: bash scripts/prepare-release.sh "$GITHUB_REF_NAME" artifacts release
@@ -95,5 +95,5 @@ jobs:
             flags+=(--prerelease --latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
-            --title "OpenWrt FRP $GITHUB_REF_NAME" --notes-file release/notes.md \
+            --title "LuCI App FRP $GITHUB_REF_NAME" --notes-file release/notes.md \
             release/*.zip release/SHA256SUMS

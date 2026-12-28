@@ -12,8 +12,18 @@ if [[ ! $tag =~ $pattern ]]; then
     exit 1
 fi
 package_version() {
-    awk -F ':=' '/^PKG_VERSION:=/ {v=$2} /^PKG_RELEASE:=/ {r=$2} END {print v "-r" r}' "$repo/$1/Makefile"
+    local recipe=$1
+    case $recipe in frpc|frps) recipe=frp ;; esac
+    awk -F ':=' '/^PKG_VERSION:=/ {v=$2} /^PKG_RELEASE:=/ {r=$2} END {print v "-r" r}' "$repo/$recipe/Makefile"
 }
+base=${tag#v}
+for plugin in luci-app-frpc luci-app-frps; do
+    pkg_version=$(package_version "$plugin")
+    if [[ ${pkg_version%-r*} != "${base%%-*}" ]]; then
+        echo "$tag does not match $plugin $pkg_version" >&2
+        exit 1
+    fi
+done
 mkdir "$3"
 out=$(cd "$3" && pwd)
 work=$(mktemp -d)
@@ -21,7 +31,7 @@ trap 'rm -rf "$work"' EXIT
 shopt -s nullglob
 for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
     for sdk in 24.10.8-ipk 25.12.6-apk; do (
-        cd "$input/frp-$arch-openwrt-$sdk"
+        cd "$input/luci-app-frp-full-$arch-openwrt-$sdk"
         ext=${sdk##*-}
         files=()
         for pkg in frpc frps luci-app-frpc luci-app-frps; do
@@ -30,11 +40,23 @@ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
                 echo "$arch $sdk: expected one $pkg package" >&2
                 exit 1
             fi
-            files+=("${matches[0]}")
+            expected=$(package_version "$pkg")
+            if [[ $ext == ipk ]]; then
+                pkg_arch=$arch
+                if [[ $pkg == luci-app-* ]]; then pkg_arch=all; fi
+                expected="${pkg}_${expected}_$pkg_arch.ipk"
+            else
+                expected="$pkg-$expected.apk"
+            fi
+            if [[ ${matches[0]} != "$expected" ]]; then
+                echo "Expected $expected, got ${matches[0]}" >&2
+                exit 1
+            fi
+            files+=("$expected")
         done
         if [[ $ext == apk ]]; then files+=(frp-packages.adb); fi
         sha256sum "${files[@]}" | diff -u SHA256SUMS -
-        zip -q "$out/frp-${tag#v}-openwrt-$sdk-$arch.zip" "${files[@]}" SHA256SUMS
+        zip -q "$out/luci-app-frp-$base-full-openwrt-$sdk-$arch.zip" "${files[@]}" SHA256SUMS
         if [[ $arch == x86_64 ]]; then
             bash "$repo/scripts/prepare-luci.sh" . "$work/$sdk" "$ext"
             cd "$work/$sdk"
@@ -45,7 +67,7 @@ done
 cd "$out"
 sha256sum ./*.zip > SHA256SUMS
 cat > notes.md <<EOF_NOTES
-本项目 $tag 使用 [FRP $version](https://github.com/fatedier/frp/releases/tag/v$version)。软件包版本中的 -rN 表示 OpenWrt 打包修订号。
+LuCI App FRP $tag 配套 [FRP $version](https://github.com/fatedier/frp/releases/tag/v$version)。软件包版本中的 -rN 表示 OpenWrt 打包修订号。
 
 | 组件 | OpenWrt 软件包版本 |
 | --- | --- |
@@ -57,4 +79,6 @@ cat > notes.md <<EOF_NOTES
 - 仅更新插件时，下载对应系统版本的 luci-app-frp 压缩包，四种架构通用。
 - 客户端安装 frpc 和 luci-app-frpc，服务端安装 frps 和 luci-app-frps。
 - 升级前请备份 /etc/config/frpc 和 /etc/config/frps。下载后可使用 SHA256SUMS 核对文件。
+
+从日期版插件（如 20261228-r2）迁移时，包管理器会视为降级。请先备份配置，再按 [迁移说明](https://github.com/jw10126121/luci-app-frpc_frps/blob/$tag/README.md#迁移日期版插件) 单独安装插件，无需重装 FRP。
 EOF_NOTES

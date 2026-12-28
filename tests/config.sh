@@ -30,8 +30,7 @@ reject() {
 for app in frpc frps; do (
 	pkg="luci-app-$app"
 	version=$(sed -n 's/^PKG_VERSION:=//p' "$pkg/Makefile")
-	release=$(sed -n 's/^PKG_RELEASE:=//p' "$pkg/Makefile")
-	grep -Fq "$pkg $version-r$release</p>" "$pkg/luasrc/view/$app/status_header.htm"
+	grep -Fq "$pkg v$version</p>" "$pkg/luasrc/view/$app/status_header.htm"
 	. "./luci-app-$app/root/etc/init.d/$app"
 	_log() { :; }
 	CONFIG_FOLDER=$work
