@@ -158,7 +158,7 @@ local function main()
         local official = capture(curl .. "-I -o /dev/null -w '%{url_effective}' https://github.com/fatedier/frp/releases/latest"):match('/tag/v([%d.]+)$')
         if semver(official) then result.official = official end
     else
-        lock = nixio.open('/var/lock/luci-app-frp-update.lock', 'w', 384)
+        lock = nixio.open('/var/lock/luci-app-frp-update.lock', 'w', '0600')
         ensure(lock and lock:lock('tlock'), '另一个插件正在更新或无法取得更新锁')
     end
     work = capture('mktemp -d /tmp/luci-frp.XXXXXX')

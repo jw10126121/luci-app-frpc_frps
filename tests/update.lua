@@ -50,7 +50,14 @@ local function suite(app, format)
             access=function(path) return path == '/etc/' .. pkg .. '/update.pub' and fault ~= 'nokey' end
         }
         local mods = {['nixio.fs']=fs, ['luci.jsonc']={parse=json.decode,stringify=json.encode},
-            nixio={open=function() return {lock=function() return fault ~= 'busy' end,close=function() end} end}}
+            nixio={open=function(path, flags, mode)
+                assert(path == '/var/lock/luci-app-frp-update.lock' and flags == 'w')
+                assert(mode == '0600', 'nixio.open requires an octal mode string')
+                return {lock=function(_, op)
+                    assert(op == 'tlock')
+                    return fault ~= 'busy'
+                end, close=function() end}
+            end}}
         local function output(cmd)
             if cmd:find('^mktemp') then return tmp end
             if cmd:find('http_code') then return fault == 'missing' and '404failed' or fault == 'offline' and '000failed' or '200' end

@@ -40,17 +40,21 @@ if (( EUID == 0 )); then
     workspace="$(mktemp -d)"
     trap 'rm -rf "$workspace"' EXIT
     cp -R "$repo/frp" "$repo/luci-app-frpc" "$repo/luci-app-frps" "$repo/scripts" "$repo/tests" "$workspace/"
+    if [[ -d "$repo/dist/frp-assets" ]]; then
+        mkdir -p "$workspace/dist"
+        cp -R "$repo/dist/frp-assets" "$workspace/dist/"
+    fi
     chown -R nobody "$workspace"
-    runuser -u nobody -- env FRP_ARCH="$arch" HOME="$workspace" PATH="${FRP_BUILD_PATH:-$PATH}" \
+    runuser -u nobody -- env FRP_ARCH="$arch" HOME="$workspace" \
         bash "$workspace/scripts/build-openwrt.sh" "$@"
     mkdir -p "$repo/dist"
-    cp -R "$workspace/dist/." "$repo/dist"
+    cp -R "$workspace/dist/"openwrt-* "$repo/dist/"
     exit
 fi
 
-go version
-node --version
-npm --version
+assets="$repo/dist/frp-assets"
+python3 "$repo/scripts/frp-assets.py" "$assets" --arch "$goarch"
+frp_version=$(sed -n 's/^PKG_VERSION:=//p' "$repo/frp/Makefile")
 build_package() (
     version="$1"
     extension="$2"
@@ -87,6 +91,8 @@ build_package() (
 
     mkdir -p package/frp
     cp "$repo/frp/Makefile" package/frp/
+    mkdir -p dl
+    cp "$assets/frp_${frp_version}_linux_$goarch.tar.gz" dl/
     export FRP_SDK_GOARCH="$goarch"
 
     # Keep the SDK's feed revisions. The release-tagged base feed can use a shallow clone.
@@ -113,8 +119,6 @@ EOF
     for recipe in frp luci-app-frpc luci-app-frps; do
         make -j1 FRP_SDK_GOARCH="$goarch" "package/$recipe/compile" V=s
     done
-    # Exercise the freshly built Linux binaries before collecting any packages.
-    frp_version=$(sed -n 's/^PKG_VERSION:=//p' "$repo/frp/Makefile")
     bash "$repo/scripts/test-sdk.sh" "$PWD/build_dir" "$frp_version" "$goarch"
     mkdir -p "$output"
     files=()

@@ -31,7 +31,36 @@ jobs:
       - name: 测试发布脚本
         run: bash tests/release.sh
 
+  assets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: 核对上游正式版
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^PKG_VERSION:=//p' frp/Makefile)
+          gh api "repos/fatedier/frp/releases/tags/v$version" > "$RUNNER_TEMP/frp.json"
+      - uses: actions/cache@v4
+        with:
+          path: dist/frp-assets
+          key: frp-linux-v1-${{ hashFiles('frp/Makefile') }}
+      - name: 下载并验证官方 Linux 归档
+        run: |
+          python3 scripts/frp-assets.py dist/frp-assets --release "$RUNNER_TEMP/frp.json"
+          python3 tests/frp-assets.py dist/frp-assets
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: frp-linux-inputs
+          path: dist/frp-assets/*.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   build:
+    needs: assets
     name: ${{ matrix.arch }} OpenWrt ${{ matrix.version }} (${{ matrix.format }})
     runs-on: ubuntu-24.04
     strategy:
@@ -49,18 +78,15 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/download-artifact@v7
         with:
-          go-version: '1.26.x'
-          cache: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
+          name: frp-linux-inputs
+          path: dist/frp-assets
       - name: 构建安装包
         env:
           FRP_ARCH: ${{ matrix.arch }}
           OPENWRT_VERSION: ${{ matrix.version }}
-        run: sudo FRP_ARCH="$FRP_ARCH" FRP_BUILD_PATH="$PATH" bash scripts/build-openwrt.sh "$OPENWRT_VERSION"
+        run: sudo FRP_ARCH="$FRP_ARCH" bash scripts/build-openwrt.sh "$OPENWRT_VERSION"
       - name: 上传安装包
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
