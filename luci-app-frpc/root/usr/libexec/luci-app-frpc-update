@@ -1,0 +1,175 @@
+#!/usr/bin/lua
+-- Both packages ship the same updater. Select the package only by executable name.
+local fs = require 'nixio.fs'
+local nixio = require 'nixio'
+local json = require 'luci.jsonc'
+local app = assert(arg[0]:match('luci%-app%-(frp[cs])%-update$'))
+local pkg = 'luci-app-' .. app
+local dir = '/etc/' .. pkg
+local config = '/etc/config/' .. app
+local releases = 'https://github.com/jw10126121/luci-app-frpc_frps/releases'
+local curl = "curl -q -fsL --proto '=https' --proto-redir '=https' --connect-timeout 4 --max-time 10 "
+local result = {ok=false, available=false}
+local work, lock
+
+local function ensure(ok, message)
+    if not ok then error(message, 0) end
+    return ok
+end
+
+local function capture(command)
+    local f = io.popen(command .. ' 2>/dev/null')
+    if not f then return '' end
+    local output = f:read('*a')
+    f:close()
+    return (output:gsub('%s+$', ''))
+end
+
+local function run(command)
+    return os.execute('(' .. command .. ') >/dev/null 2>&1') == 0
+end
+
+local function installed()
+    if result.format == 'apk' then
+        local info = capture('apk --no-network --repositories-file /dev/null info -ev ' .. pkg)
+        if info:sub(1, #pkg+1) == pkg .. '-' then return info:sub(#pkg+2) end
+    else
+        local info = capture('opkg status ' .. pkg)
+        if info:match('Status:[^\n]* installed') then return info:match('Version: (%S+)') end
+    end
+end
+
+local function semver(s)
+    return type(s) == 'string' and #s < 40 and s:match('^%d+%.%d+%.%d+$')
+end
+
+local function platform()
+    local release = fs.readfile('/etc/openwrt_release') or ''
+    local series = release:match([[DISTRIB_RELEASE=['"]?(%d+%.%d+)]])
+    if series == '25.12' and run('command -v apk') then
+        result.format = 'apk'
+    elseif series == '24.10' and run('command -v opkg') then
+        result.format = 'ipk'
+    else
+        error('在线升级仅支持 OpenWrt 24.10 (IPK) 和 25.12 (APK)', 0)
+    end
+    result.current = installed()
+    ensure(result.current and result.current:match('^%d+%.%d+%.%d+%-r%d+$'), '无法识别当前插件版本，请先手动安装正式版')
+    return series
+end
+
+local function download(url, file, limit)
+    if file == 'update.json' then
+        local status = capture(curl .. " -w '%{http_code}' --max-filesize " .. limit .. ' -o ' .. work .. '/' .. file
+            .. ' ' .. url .. '/' .. file .. ' || echo failed')
+        if status:match('^404') then
+            result.reason = 'missing'
+            error('正式版未提供 update.json，当前版本可继续使用，请稍后再试。', 0)
+        end
+        ensure(status == '200', '下载更新清单失败，请检查 GitHub 连接')
+        return
+    end
+    ensure(run(curl .. '--max-filesize ' .. limit .. ' -o ' .. work .. '/' .. file .. ' ' .. url .. '/' .. file),
+        '下载 ' .. file .. ' 失败，请检查 GitHub 连接及正式版附件')
+end
+
+local function validate(asset, expected)
+    ensure(type(asset) == 'table' and asset.file == expected and type(asset.size) == 'number'
+        and asset.size > 0 and asset.size <= 2097152 and asset.size == math.floor(asset.size)
+        and type(asset.sha256) == 'string' and #asset.sha256 == 64 and asset.sha256:match('^[0-9a-f]+$'),
+        '清单中的文件名、大小或摘要无效')
+end
+
+local function check(series)
+    local key = dir .. '/update.pub'
+    ensure(fs.access(key), '此构建未内置更新公钥，请手动安装含公钥的官方插件')
+    download(releases .. '/latest/download', 'update.json', 65536)
+    download(releases .. '/latest/download', 'update.json.sig', 2048)
+    result.reason = 'signature'
+    ensure(run('usign -V -p ' .. key .. ' -m ' .. work .. '/update.json -x ' .. work .. '/update.json.sig'),
+        '更新清单签名验证失败，请稍后重试')
+    result.reason = nil
+    local m = json.parse(fs.readfile(work .. '/update.json') or '')
+    ensure(type(m) == 'table' and m.schema == 1 and m.channel == 'stable' and semver(m.version)
+        and semver(m.frp) and type(m.packages) == 'table', '更新清单无效或不是正式版')
+    local asset
+    for _, entry in ipairs(m.packages) do
+        if entry.name == pkg and entry.format == result.format and entry.openwrt == series then
+            ensure(not asset, '清单中存在重复安装包')
+            asset = entry
+        end
+    end
+    ensure(asset and type(asset.version) == 'string' and #asset.version <= 48
+        and asset.version:match('^(%d+%.%d+%.%d+)%-r%d+$') == m.version, '缺少适用于本机的插件版本')
+    local version = asset.version
+    if result.format == 'apk' then
+        ensure(asset.arch == 'noarch', 'APK 架构不匹配')
+        validate(asset, pkg .. '-' .. version .. '.apk')
+        validate(m.index, 'frp-packages.adb')
+        local order = capture('apk version -t ' .. version .. ' ' .. result.current)
+        ensure(order == '>' or order == '<' or order == '=', 'APK 版本比较失败')
+        result.available = order == '>'
+    else
+        ensure(asset.arch == 'all', 'IPK 架构不匹配')
+        validate(asset, pkg .. '_' .. version .. '_all.ipk')
+        result.available = run('opkg compare-versions ' .. version .. " '>>' " .. result.current)
+    end
+    result.latest, result.frp, result.size = version, m.frp, asset.size
+    result.notes = type(m.notes) == 'string' and m.notes or ''
+    return asset, m.index, releases .. '/download/v' .. m.version
+end
+
+local function fetch(url, asset)
+    download(url, asset.file, asset.size)
+    local path = work .. '/' .. asset.file
+    ensure(fs.stat(path, 'size') == asset.size and capture('sha256sum ' .. path):match('^%S+') == asset.sha256,
+        asset.file .. ' 大小或 SHA-256 校验失败')
+end
+
+local function install(asset, index, url)
+    ensure(result.available and arg[2] == result.latest, '版本已变化或无需升级，请重新检查')
+    fetch(url, asset)
+    local command
+    if result.format == 'apk' then
+        fetch(url, index)
+        -- Install by name from an isolated local index to avoid a file hash pin in world.
+        ensure(fs.writefile(work .. '/repositories', 'ndx ' .. work .. '/' .. index.file .. '\n'), '无法写入本地索引路径')
+        command = 'apk --no-network --repositories-file ' .. work .. '/repositories --allow-untrusted add --upgrade ' .. pkg
+    else
+        command = 'opkg install ' .. work .. '/' .. asset.file
+    end
+    ensure(run('uci -q show ' .. app .. '.main') and capture('uci changes ' .. app) == '', '请先保存并应用配置，确认主配置有效')
+    local backup = dir .. '/config.backup'
+    ensure(run('umask 077 && cat ' .. config .. ' > ' .. backup .. '.new && mv -f ' .. backup .. '.new ' .. backup), '无法备份 UCI 配置，已取消安装')
+    result.backup = backup
+    local success = run(command)
+    if not run('cmp -s ' .. backup .. ' ' .. config) then
+        ensure(run('cp -p ' .. backup .. ' ' .. config .. '.restore && mv -f ' .. config .. '.restore ' .. config),
+            '恢复配置失败，请从 ' .. backup .. ' 手动恢复')
+    end
+    ensure(success and installed() == result.latest, '安装未完成或版本不符，请检查包管理器。配置备份位于 ' .. backup)
+    result.current, result.available = result.latest, false
+    result.message = '插件已更新，请刷新页面并检查服务状态'
+end
+
+local function main()
+    ensure(arg[1] == 'check' or arg[1] == 'install', '操作无效')
+    if arg[1] == 'check' then
+        local official = capture(curl .. "-I -o /dev/null -w '%{url_effective}' https://github.com/fatedier/frp/releases/latest"):match('/tag/v([%d.]+)$')
+        if semver(official) then result.official = official end
+    else
+        lock = nixio.open('/var/lock/luci-app-frp-update.lock', 'w', 384)
+        ensure(lock and lock:lock('tlock'), '另一个插件正在更新或无法取得更新锁')
+    end
+    work = capture('mktemp -d /tmp/luci-frp.XXXXXX')
+    ensure(work:match('^/tmp/luci%-frp%.%w+$'), '无法创建临时目录')
+    local asset, index, url = check(platform())
+    if arg[1] == 'install' then install(asset, index, url) end
+    result.ok = true
+end
+
+local ok, err = pcall(main)
+if not ok then result.message, result.available = tostring(err), false end
+if work and work:match('^/tmp/luci%-frp%.%w+$') then run('rm -rf ' .. work) end
+if lock then lock:close() end
+print(json.stringify(result))

@@ -59,15 +59,45 @@ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
         zip -q "$out/luci-app-frp-$base-full-openwrt-$sdk-$arch.zip" "${files[@]}" SHA256SUMS
         if [[ $arch == x86_64 ]]; then
             bash "$repo/scripts/prepare-luci.sh" . "$work/$sdk" "$ext"
+            if [[ $ext == apk ]]; then cp frp-packages.adb "$out/"; fi
             cd "$work/$sdk"
+            cp luci-app-* "$out/"
             zip -q "$out/luci-app-frp-${tag#v}-openwrt-$sdk.zip" luci-app-* SHA256SUMS
         fi
     ); done
 done
 cd "$out"
-sha256sum ./*.zip > SHA256SUMS
+python3 - "$base" "$version" "$repo/release-notes.txt" "$(package_version luci-app-frpc)" "$(package_version luci-app-frps)" <<'PYTHON'
+import hashlib, json, sys
+from pathlib import Path
+
+version, core, notes, client, server = sys.argv[1:]
+
+def asset(name):
+    data = Path(name).read_bytes()
+    if not 0 < len(data) <= 2097152:
+        raise SystemExit(f"Invalid online update asset size: {name}")
+    return dict(file=name, size=len(data), sha256=hashlib.sha256(data).hexdigest())
+
+packages = []
+for name, revision in [('luci-app-frpc', client), ('luci-app-frps', server)]:
+    packages.append(dict(name=name, version=revision, format='ipk', openwrt='24.10',
+                         arch='all', **asset(f'{name}_{revision}_all.ipk')))
+    packages.append(dict(name=name, version=revision, format='apk', openwrt='25.12',
+                         arch='noarch', **asset(f'{name}-{revision}.apk')))
+manifest = dict(schema=1, channel='prerelease' if '-' in version else 'stable',
+                version=version, frp=core, notes=Path(notes).read_text(encoding='utf-8').strip(),
+                packages=packages, index=asset('frp-packages.adb'))
+payload = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+if len(payload) > 65536:
+    raise SystemExit('Update manifest exceeds 64 KiB. Shorten release-notes.txt.')
+Path('update.json').write_bytes(payload)
+PYTHON
+sha256sum ./*.zip ./*.apk ./*.ipk ./frp-packages.adb ./update.json > SHA256SUMS
 cat > notes.md <<EOF_NOTES
 LuCI App FRP $tag 配套 [FRP $version](https://github.com/fatedier/frp/releases/tag/v$version)。软件包版本中的 -rN 表示 OpenWrt 打包修订号。
+
+$(cat "$repo/release-notes.txt")
 
 | 组件 | OpenWrt 软件包版本 |
 | --- | --- |

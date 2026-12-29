@@ -27,9 +27,11 @@ uci:foreach("frpc", "server", function(s)
 	end
 end)
 
+local header = Template("frpc/status_header")
 local function frpc_version()
 	local file = uci:get("frpc", "main", "client_file")
 
+	header.path = file
 	if not file or file == "" or not fs.stat(file) then
 		return "<em style=\"color: red;\">%s</em>" % translate("可执行文件无效")
 	end
@@ -44,20 +46,15 @@ local function frpc_version()
 	end
 	local major, minor = version:match("^v?(%d+)%.(%d+)")
 	if not major then return translate("无法识别版本号") end
+	header.program = version
 	if tonumber(major) == 0 and tonumber(minor) < 52 then
 		return "<em style=\"color: red;\">%s</em>" % translatef("升级至 0.52.0 或以上才支持 toml 配置文件，当前版本：%s", version)
 	end
-	return translatef("frpc 程序版本 %s", version)
+	return nil
 end
 
-m = Map("frpc", "%s - %s" % { translate("Frpc"), translate("通用设置") },
-"<p>%s</p><p>%s</p>" % {
-	translate("Frp 是一个可用于内网穿透的高性能的反向代理应用。"),
-	translatef("获取更多信息，请访问： %s",
-		"<a href=\"https://github.com/fatedier/frp\" target=\"_blank\">https://github.com/fatedier/frp</a>；官方文档：<a href=\"https://gofrp.org/zh-cn/\" target=\"_blank\">gofrp.org</a>")
-})
-
-m:append(Template("frpc/status_header"))
+m = Map("frpc")
+m:append(header)
 
 s = m:section(NamedSection, "main", "frpc")
 s.addremove = false

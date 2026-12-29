@@ -42,13 +42,13 @@ def build(app):
             if not path.is_file() or path.name.startswith('.'):
                 continue
             name = prefix + path.relative_to(source).as_posix()
-            mode = 0o755 if name.startswith('etc/init.d/') else 0o644
+            mode = 0o755 if name.startswith(('etc/init.d/', 'usr/libexec/')) else 0o644
             data[name] = (path.read_bytes(), 0o600 if name == config else mode)
     preinst = make.split('define Package/$(PKG_NAME)/preinst\n')[1].split('endef')[0]
     control = f'''Package: {package}
 Version: {version}
 Architecture: all
-Depends: libc, luci-base, luci-compat
+Depends: libc, luci-base, luci-compat, lua, curl, ca-bundle, usign
 Section: luci
 Maintainer: Local build
 Installed-Size: {sum(len(content) for content, _ in data.values())}

@@ -28,18 +28,28 @@ opkg install /tmp/frpc_*.ipk /tmp/luci-app-frpc_*.ipk
 apk add --allow-untrusted /tmp/frpc-*.apk /tmp/luci-app-frpc-*.apk
 ```
 
+### 在线更新
+
+从旧版升级时，请先手动安装一次带更新公钥的 v3.1.0 或后续正式版，并确保设备已安装 `lua`、`curl`、`ca-bundle`、`usign` 和 LuCI 兼容组件。
+
+1. 使用 root 登录 LuCI，打开「服务 → Frpc / Frps → 设置」，点击顶部状态栏的「检查更新」。设备会访问 GitHub，可查看正式版说明、本机 FRP、项目配套 FRP 和上游正式版。
+2. 保存并应用设置，再确认安装。OpenWrt 24.10 使用 IPK，25.12 使用 APK。仅升级当前插件，FRP 程序保持原版本。服务可能暂时中断，建议在局域网操作。
+3. 刷新页面并核对服务状态。最近一次安装前的配置保存在 `/etc/luci-app-frpc/config.backup` 或 `/etc/luci-app-frps/config.backup`，含凭据，请妥善保管。安装失败时检查包管理器和配置，程序包不会自动回滚。
+
+更新器校验签名、文件名、大小和 SHA-256。未内置公钥的开发包无法在线更新。预发布版不进入正式版更新渠道，若已手动安装同包版本的预发布版，请手动切换正式版。
+
 ### 迁移日期版插件
 
-从 v3.0.0 附带的 `20261228-r2` 迁移到 `3.0.1-r1` 时，包管理器会判定为降级。先备份 UCI 配置到设备外，核对发布包 SHA256，解压并上传所需插件到 `/tmp`。通过本地网络操作，避免重启服务时中断远程连接。
+从 v3.0.0 附带的 `20261228-r2` 迁移到 `3.1.0-r3` 时，包管理器会判定为降级。先备份 UCI 配置到设备外，核对发布包 SHA256，解压并上传所需插件到 `/tmp`。通过本地网络操作，避免重启服务时中断远程连接。
 
 以客户端为例，按系统选择一条命令。服务端将文件名中的 `frpc` 换为 `frps`。
 
 ```sh
 # OpenWrt 24.10，仅此次迁移允许降级
-opkg --force-downgrade install /tmp/luci-app-frpc_3.0.1-r1_all.ipk
+opkg --force-downgrade install /tmp/luci-app-frpc_3.1.0-r3_all.ipk
 
 # OpenWrt 25.12，直接指定已核验的本地文件
-apk add --allow-untrusted /tmp/luci-app-frpc-3.0.1-r1.apk
+apk add --allow-untrusted /tmp/luci-app-frpc-3.1.0-r3.apk
 ```
 
 安装后核对设置和服务状态。若出现 `.apk-new` 或 `-opkg` 文件，请对比后按需合并。后续正常升级无需强制降级。若软件源仍提供日期版，升级前请检查候选版本，避免被旧包覆盖。
@@ -52,13 +62,13 @@ apk add --allow-untrusted /tmp/luci-app-frpc-3.0.1-r1.apk
 
 ## 发布
 
-标签的基础版本须与两个插件的 `PKG_VERSION` 和页面版本一致。正式版用 `v3.0.1`，预发布版用 `v3.0.1-beta.1` 或 `v3.0.1-rc.1`。FRP 保留上游版本号，OpenWrt 软件包中的 `-r1` 表示该上游版本的第一次打包修订。
+标签的基础版本须与两个插件的 `PKG_VERSION` 和页面版本一致。正式版用 `v3.1.0`，预发布版用 `v3.1.0-beta.1` 或 `v3.1.0-rc.1`。FRP 保留上游版本号，OpenWrt 软件包中的 `-r1` 表示该上游版本的第一次打包修订。
 
-在已通过安装测试的提交上创建并推送标签。
+首次发布前请按[签名配置说明](docs/update-signing.md)初始化公钥和 GitHub 环境密钥。每次发布更新 `release-notes.txt`，并在已通过安装测试的提交上创建和推送标签。
 
 ```sh
-git tag -a v3.0.1 -m "LuCI App FRP v3.0.1"
-git push origin v3.0.1
+git tag -a v3.1.0 -m "LuCI App FRP v3.1.0"
+git push origin v3.1.0
 ```
 
-八项构建和测试全部通过后，Actions 会校验安装包并发布对应的 [Release](https://github.com/jw10126121/luci-app-frpc_frps/releases)，附带八个完整包、两个独立插件包和 `SHA256SUMS`。手动运行工作流仅生成测试包。
+八项构建和测试全部通过后，Actions 会校验安装包并发布对应的 [Release](https://github.com/jw10126121/luci-app-frpc_frps/releases)，附带八个完整包、两个独立插件压缩包、四个插件安装包、APK 索引、签名更新清单和 `SHA256SUMS`。手动运行工作流仅生成测试包。

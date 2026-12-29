@@ -11,7 +11,7 @@ mkdir -p "$ipkdir" "$apkdir"
 python3 scripts/build-ipk.py
 packages=()
 ipks=()
-while read -r checksum file; do
+while read -r _ file; do
     name=${file%%_*}
     version=${file#*_}
     version=${version%_all.ipk}
@@ -34,6 +34,7 @@ EOF
     echo "export pkgname='$name'" >> "$tmp/common"
     {
         echo '#!/bin/sh'
+        # shellcheck disable=SC2016
         echo '[ "$IPKG_NO_SCRIPT" = 1 ] && exit 0'
         cat "$tmp/common"
         echo add_group_and_user
@@ -56,7 +57,7 @@ EOF
     "$apk" mkpkg --xattrs=no -F "$root" -o "$tmp/$target" \
         -I "name:$name" -I "version:$version" -I arch:noarch -I "provides:$name-any" \
         -I "description:LuCI support for ${name#luci-app-}" \
-        -I 'depends:libc luci-base luci-compat luci-lua-runtime' "${hooks[@]}"
+        -I 'depends:libc luci-base luci-compat luci-lua-runtime lua curl ca-bundle usign' "${hooks[@]}"
     "$apk" verify --allow-untrusted "$tmp/$target"
     "$apk" adbdump "$tmp/$target" > "$tmp/dump"
     if ! awk '/^[ ]+(user|group): / { n++; if ($2 != "root") exit 1 } END { if (!n) exit 1 }' "$tmp/dump"; then

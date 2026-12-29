@@ -3,32 +3,259 @@
  Licensed to the public under the MIT License.
 -%>
 
-<%
-local dsp = require "luci.dispatcher"
--%>
-
-<fieldset class="cbi-section">
-	<p>插件版本　luci-app-frpc v3.0.1</p>
-	<p id="frpc_status">
-		<em><%:Collecting data...%></em>
-	</p>
-	<pre id="frpc_error" style="display:none;color:#b33;white-space:pre-wrap"></pre>
-</fieldset>
-
+<% local dsp = require 'luci.dispatcher' -%>
+<style>
+#frp-panel { --blue:#087fba; --line:#e0e7ee; --sub:#596b7b; font:14px/1.55 system-ui,sans-serif; color:#182531; margin:18px 0; }
+#frp-panel * { box-sizing:border-box; overflow-wrap:anywhere; }
+#frp-panel [hidden] { display:none!important; }
+#frp-panel button { display:inline-flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; background:white; color:#182531; font:500 14px/1.5 system-ui,sans-serif; border:1px solid #ced9e2; padding:8px 13px; border-radius:7px; white-space:nowrap; margin:0; width:auto; height:auto; }
+#frp-panel button.primary { background:var(--blue); border-color:var(--blue); color:white; }
+#frp-panel button:hover { filter:brightness(.93); }
+#frp-panel svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.8; flex:none; }
+#frp-panel .summary, #frp-panel dialog { background:white; border:1px solid var(--line); border-radius:14px; box-shadow:0 2px 5px #193c5506; }
+#frp-panel .summary { padding:23px 27px; background:linear-gradient(108deg,#f1faff,#fff 56%); display:flex; align-items:center; gap:25px; }
+#frp-panel .identity { display:flex; align-items:center; gap:14px; white-space:nowrap; font-size:20px; }
+#frp-panel .logo { background:var(--blue); color:white; width:50px; height:50px; border-radius:14px; display:grid; place-items:center; }
+#frp-panel .logo svg { width:31px; height:31px; stroke-width:1.5; }
+#frp-panel .state { color:#687682; font-size:12px; font-weight:500; }
+#frp-panel .state:before { content:''; display:inline-block; width:7px; height:7px; margin-right:7px; border-radius:50%; background:currentColor; }
+#frp-panel .running { color:#107854; }
+#frp-panel .failed, #frp-panel pre { color:#b34230; white-space:pre-wrap; }
+#frp-panel .metrics { min-width:0; flex:1; display:flex; justify-content:space-evenly; gap:14px; border-left:1px solid var(--line); padding-left:12px; }
+#frp-panel .metrics div, #frp-panel small { color:var(--sub); font-size:13px; }
+#frp-panel .metrics b { display:block; margin-top:4px; font:600 16px/1.4 ui-monospace,Menlo,monospace; color:#182531; }
+#frp-panel #frp-path { font-size:14px; font-weight:500; line-height:22px; }
+#frp-panel dialog { position:fixed; inset:0; margin:auto; padding:0; width:min(496px,94vw); max-height:92vh; max-height:92dvh; overflow:auto; box-shadow:0 24px 80px #122c4840; color:inherit; }
+#frp-panel dialog::backdrop { background:#0c213864; backdrop-filter:blur(3px); }
+#frp-panel .heading, #frp-panel .buttons, #frp-panel .group strong { display:flex; align-items:center; gap:9px; }
+#frp-panel .heading { justify-content:space-between; padding:17px 23px; border-bottom:1px solid var(--line); font-size:20px; }
+#frp-panel .heading button { border:none; padding:5px; color:var(--sub); }
+#frp-panel .body { padding:21px 24px 0; }
+#frp-panel .notice { background:#eaf5ff; color:#086da5; border-radius:10px; padding:15px; display:flex; gap:12px; }
+#frp-panel .notice svg { width:23px; height:23px; }
+#frp-panel .body strong { font-size:15px; }
+#frp-panel .body p { margin:3px 0 0; color:inherit; font-size:13px; white-space:pre-wrap; }
+#frp-panel .good { background:#e9f8f1; color:#147150; }
+#frp-panel .warn { background:#fff4de; color:#924d10; }
+#frp-panel .bad { background:#fff0ed; color:#ad3829; }
+#frp-panel .group { padding:18px 0; }
+#frp-panel .group+.group, #frp-panel details { border-top:1px solid var(--line); }
+#frp-panel .group small { margin-left:auto; font-weight:400; }
+#frp-panel .group svg, #frp-panel summary, #frp-panel .highlight { color:var(--blue); }
+#frp-panel dl { margin:8px 0 0; display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px; }
+#frp-panel dt { color:var(--sub); font:400 13px/1.5 system-ui,sans-serif; }
+#frp-panel dd { margin:0; text-align:right; font:500 14px/1.5 ui-monospace,Menlo,monospace; }
+#frp-panel details { padding:13px 0; font-size:13px; color:var(--sub); }
+#frp-panel summary { cursor:pointer; }
+#frp-panel .buttons { flex-wrap:wrap; justify-content:flex-end; border-top:1px solid var(--line); padding:15px 24px; background:#f9fbfd; }
+#frp-panel .buttons small { margin-right:auto; font-size:12px; }
+#frp-panel .spin { animation:frp-turn .9s linear infinite; }
+#frp-panel .buttons a { color:var(--blue); }
+#frp-panel.frp-dark {
+ color-scheme:dark; --line:#394653; --sub:#b4c2cf; --blue:#70caff; color:#ecf2f8;
+}
+#frp-panel.frp-dark .summary { background:linear-gradient(108deg,#193344,#202932 56%); }
+#frp-panel.frp-dark dialog, #frp-panel.frp-dark button { background:#202932; color:inherit; border-color:var(--line); }
+#frp-panel.frp-dark dialog::backdrop { background:#030a1299; }
+#frp-panel.frp-dark .buttons { background:#19222c; }
+#frp-panel.frp-dark .metrics b { color:#ecf2f8; }
+#frp-panel.frp-dark .logo, #frp-panel.frp-dark button.primary { background:#0877af; border-color:#238ece; color:white; }
+#frp-panel.frp-dark button:hover { filter:brightness(1.16); }
+#frp-panel.frp-dark .state { color:var(--sub); }
+#frp-panel.frp-dark .running { color:#62ddb0; }
+#frp-panel.frp-dark .failed { color:#ffab9e; }
+#frp-panel.frp-dark .notice { background:#173d57; color:#90d6ff; }
+#frp-panel.frp-dark .good { background:#153d35; color:#84e7c4; }
+#frp-panel.frp-dark .warn { background:#45361f; color:#ffd38c; }
+#frp-panel.frp-dark .bad, #frp-panel.frp-dark pre { background:#48282b; color:#ffb1a6; }
+@keyframes frp-turn { to { transform:rotate(360deg) } }
+@media(max-width:900px) {
+ #frp-panel .summary { display:grid; grid-template-columns:1fr auto; gap:16px; padding:15px 13px; }
+ #frp-panel .metrics { grid-row:2; grid-column:1/-1; border:0; border-top:1px solid var(--line); padding:15px 0 0; justify-content:space-between; gap:6px; }
+ #frp-panel .identity { gap:9px; font-size:18px; }
+ #frp-panel .logo { width:42px; height:42px; }
+ #frp-panel .logo svg { width:26px; height:26px; }
+}
+@media(max-width:560px) {
+ #frp-panel .metrics b, #frp-panel #frp-path, #frp-panel .metrics div { font-size:12px; line-height:18px; }
+ #frp-panel .body { padding:15px 16px 0; }
+ #frp-panel .heading, #frp-panel .buttons { padding:12px 16px; }
+ #frp-panel .group { padding:14px 0; }
+ #frp-panel .notice { padding:12px; }
+}
+</style>
+<div id="frp-panel">
+ <div class="summary">
+  <div class="identity">
+   <div class="logo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4M7 10h10m-3-3 3 3-3 3"/></svg></div>
+   <div><b>Frpc</b><div class="state" id="frp-state">检测中…</div></div>
+  </div>
+  <div class="metrics">
+   <div>插件版本<b id="frp-version">3.1.0-r3</b></div>
+   <div>FRP 版本<b id="frp-core"><%=pcdata(self.program or '未知')%></b></div>
+   <div>程序路径<b id="frp-path"><%=pcdata(self.path or '未设置')%></b></div>
+  </div>
+  <button type="button" class="primary" id="frp-check"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M4 10a8 8 0 0 1 15-2l1 2M4 14l1 2a8 8 0 0 0 15-2l-1-2"/></svg>检查更新</button>
+ </div>
+ <pre id="frp-error" hidden></pre>
+ <dialog aria-labelledby="frp-title">
+  <div class="heading"><b id="frp-title">版本更新</b><button type="button" id="frp-x" aria-label="关闭窗口">✕</button></div>
+  <div class="body">
+   <div class="notice" role="status"><svg aria-hidden="true" viewBox="0 0 24 24"><path/></svg><div><strong id="frp-result"></strong><p id="frp-info"></p></div></div>
+   <div class="group">
+    <strong><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>LuCI 插件<small>luci-app-frpc</small></strong>
+    <dl><dt>当前版本</dt><dd id="frp-current"></dd><dt>最新版本</dt><dd id="frp-latest"></dd></dl>
+   </div>
+   <div class="group">
+    <strong><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4"/></svg>FRP 程序<small>仅检测</small></strong>
+    <dl><dt>本机版本</dt><dd id="frp-local"></dd><dt>项目打包版本</dt><dd id="frp-package"></dd><dt>上游正式版</dt><dd id="frp-official"></dd></dl>
+   </div>
+   <details hidden><summary>更新日志</summary><p id="frp-notes"></p></details>
+  </div>
+  <div class="buttons"><small><a href="https://github.com/jw10126121/luci-app-frpc_frps/releases/latest" target="_blank" rel="noopener noreferrer">发布页</a> <span id="frp-size"></span></small>
+   <button type="button" id="frp-close">关闭</button><button type="button" id="frp-next" class="primary" hidden></button>
+  </div>
+ </dialog>
+</div>
 <script type="text/javascript">//<![CDATA[
-	XHR.poll(5, '<%=dsp.build_url("admin/services/frpc/status")%>', null,
-		function (x, data) {
-			if (x.status !== 200 || !data) {
-				return;
-			}
+(function () {
+ 'use strict';
+ const panel = document.getElementById('frp-panel');
+ const item = id => panel.querySelector('#frp-' + id);
+ const modal = panel.querySelector('dialog');
+ const notice = panel.querySelector('.notice');
+ const details = panel.querySelector('details');
+ const next = item('next');
+ let pending, installing = false;
 
-			var error = document.getElementById("frpc_error");
-			error.textContent = data.validation ? '上次配置未生效，校验信息如下\n' + data.validation : '';
-			error.style.display = data.validation ? 'block' : 'none';
-			var frpcStatusElm = document.getElementById('frpc_status');
-			frpcStatusElm.innerHTML = data.running
-				? '<b><font color=green><%:Frpc 运行中%></font></b>'
-				: '<b><font color=red><%:Frpc 未运行%></font></b>';
-		}
-	);
+ // LuCI may override the OS preference. Use the surrounding page, never the panel itself.
+ function brightness(color) {
+  const rgb = color.match(/[0-9.]+/g);
+  if (!rgb || rgb.length < 3 || (rgb.length === 4 && Number(rgb[3]) < 0.5)) return null;
+  return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+ }
+ function syncTheme() {
+  let dark;
+  for (let node = panel.parentElement; node; node = node.parentElement) {
+   const level = brightness(getComputedStyle(node).backgroundColor);
+   if (level !== null) { dark = level < 128; break; }
+  }
+  if (dark === undefined) dark = brightness(getComputedStyle(panel.parentElement).color) > 150;
+  panel.classList.toggle('frp-dark', dark);
+ }
+ const observer = new MutationObserver(syncTheme);
+ for (let node = panel.parentElement; node; node = node.parentElement) {
+  observer.observe(node, { attributes:true, attributeFilter:['class','style','data-theme','data-darkmode','data-bs-theme'] });
+ }
+ window.addEventListener('load', syncTheme);
+ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+ syncTheme();
+
+ XHR.poll(5, '<%=dsp.build_url("admin/services/frpc/status")%>', null, function (x, data) {
+  syncTheme();
+  if (x.status !== 200 || !data) return;
+  item('error').hidden = !data.validation;
+  item('error').textContent = data.validation ? '上次配置未生效，校验信息如下\n' + data.validation : '';
+  item('state').className = 'state ' + (data.validation ? 'failed' : data.running ? 'running' : '');
+  item('state').textContent = data.validation ? '配置异常' : data.running ? '运行中' : '已停止';
+ });
+
+ function show(tone, title, info, label, action) {
+  const svg = notice.querySelector('svg');
+  svg.classList.toggle('spin', tone === 'loading');
+  svg.querySelector('path').setAttribute('d', tone === 'loading' ? item('check').querySelector('path').getAttribute('d') :
+   tone === 'good' ? 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6' :
+   tone ? 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v6m0 3v.1' : 'M12 20V4m-7 7 7-7 7 7');
+  notice.className = 'notice ' + tone;
+  item('result').textContent = title;
+  item('info').textContent = info;
+  next.hidden = !action;
+  next.textContent = label || '';
+  next.onclick = action || null;
+  item('close').textContent = label === '确认安装' ? '取消' : '关闭';
+  item('close').hidden = item('x').hidden = installing;
+  modal.scrollTop = 0;
+ }
+
+ function checked(data) {
+  if (data.current) item('version').textContent = data.current;
+  if (data.program) item('core').textContent = data.program;
+  if (data.path) item('path').textContent = data.path;
+  item('current').textContent = item('version').textContent;
+  item('local').textContent = item('core').textContent;
+  item('latest').textContent = data.latest || '—';
+  item('package').textContent = data.frp || '—';
+  item('official').textContent = data.official || '—';
+  item('latest').className = data.available ? 'highlight' : '';
+  item('size').textContent = data.format ? ' · ' + data.format.toUpperCase() + (data.size ? ' · ' + Math.ceil(data.size / 1024) + ' KiB' : '') : '';
+  details.hidden = !data.ok || !data.notes;
+  details.open = !!data.available;
+  item('notes').textContent = data.notes || '';
+  if (!data.ok) {
+   if (data.reason === 'missing') return show('warn', '更新清单尚未发布', data.message, '重新检查', check);
+   return show('bad', data.reason === 'signature' ? '签名验证失败' : '检查失败', data.message, '重新检查', check);
+  }
+  if (!data.available || !data.latest) {
+   const same = data.latest === data.current;
+   return show('good', same ? '已是最新版本' : '无需更新', same ? '当前插件与最新正式版一致。' : '没有更高版本的插件可供安装。');
+  }
+  show('', '发现新版本 ' + data.latest, '仅更新 LuCI 插件，FRP 程序保持不变。', '立即更新', function () {
+   show('warn', '确认安装 ' + data.latest + '？', '安装前将备份配置，服务可能短暂中断。请先保存并应用设置，建议通过局域网操作。', '确认安装', () => request(data.latest));
+   item('close').focus();
+  });
+ }
+
+ function request(version) {
+  if (pending) return;
+  installing = !!version;
+  const xhr = pending = new XMLHttpRequest();
+  const url = installing ? '<%=dsp.build_url("admin/services/frpc/install_update")%>' : '<%=dsp.build_url("admin/services/frpc/check_update")%>';
+  let body = 'token=' + encodeURIComponent('<%=dsp.context.authtoken%>');
+  if (installing) {
+   body += '&version=' + encodeURIComponent(version);
+   show('loading', '正在安装更新…', '正在备份配置并更新插件，请勿关闭页面或重启路由器。');
+  } else {
+   checked({});
+   show('loading', '正在检查更新…', '正在获取发布信息并验证签名。');
+  }
+  xhr.open('POST', url, true);
+  xhr.timeout = 120000;
+  xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+  xhr.onloadend = function () {
+   if (pending !== xhr) return;
+   pending = null;
+   installing = false;
+   let data;
+   try { data = JSON.parse(xhr.responseText); } catch (err) {}
+   if (xhr.status !== 200 || !data || typeof data.ok !== 'boolean') {
+    if (version) return show('warn', '未收到安装结果', '请先在软件包管理器中确认版本。');
+    return show('bad', '检查失败', '请确认网络和登录状态后重试。', '重新检查', check);
+   }
+   if (!version) return checked(data);
+   if (data.ok) {
+    item('current').textContent = item('version').textContent = data.current || version;
+    item('latest').className = '';
+   }
+   let message = data.message || (data.ok ? '请刷新页面并检查服务状态。' : '请重新检查更新。');
+   if (data.backup && !message.includes(data.backup)) message += '\n配置备份：' + data.backup;
+   show(data.ok ? 'good' : 'bad', data.ok ? '安装完成' : '安装失败', message);
+  };
+  xhr.send(body);
+ }
+ function check() {
+  syncTheme();
+  if (!modal.open) modal.showModal();
+  request();
+ }
+ item('check').onclick = check;
+ item('x').onclick = item('close').onclick = () => modal.close();
+ modal.oncancel = event => { if (installing) event.preventDefault(); };
+ modal.onclose = function () {
+  if (pending && !installing) {
+   const xhr = pending;
+   pending = null;
+   xhr.abort();
+  }
+ };
+})();
 //]]></script>

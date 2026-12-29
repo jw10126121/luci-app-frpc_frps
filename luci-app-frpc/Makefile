@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
-PKG_VERSION:=3.0.1
-PKG_RELEASE:=1
+PKG_VERSION:=3.1.0
+PKG_RELEASE:=3
 PKG_NAME:=luci-app-frpc
 
 # 高版本24.10.4的sdk会增加依赖luci-lua-runtime导致低版本系统装不上ipk，建议22.03.7
 LUCI_TITLE:=LuCI support for Frpc
-LUCI_DEPENDS:=+libc +luci-base +luci-compat
+LUCI_DEPENDS:=+libc +luci-base +luci-compat +lua +curl +ca-bundle +usign
 LUCI_PKGARCH:=all
 
 define Package/$(PKG_NAME)/conffiles

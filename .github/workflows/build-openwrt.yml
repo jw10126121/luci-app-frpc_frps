@@ -19,6 +19,15 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+      - name: 构建签名测试工具
+        run: |
+          bash scripts/build-usign.sh "$RUNNER_TEMP/tools"
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      - name: 测试在线更新逻辑
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1 lua-cjson
+          lua5.1 tests/update.lua
       - name: 测试发布脚本
         run: bash tests/release.sh
 
@@ -71,6 +80,7 @@ jobs:
 
   release:
     needs: [check, build]
+    environment: FRP_UPDATE_PRIVATE_KEY
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
@@ -86,6 +96,14 @@ jobs:
           path: artifacts
       - name: 校验版本和安装包，生成发布附件
         run: bash scripts/prepare-release.sh "$GITHUB_REF_NAME" artifacts release
+      - name: 构建签名工具
+        run: |
+          bash scripts/build-usign.sh "$RUNNER_TEMP/tools"
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      - name: 签署在线更新清单并核对两个插件的公钥
+        env:
+          FRP_UPDATE_PRIVATE_KEY: ${{ secrets.FRP_UPDATE_PRIVATE_KEY }}
+        run: bash scripts/sign-update.sh release
       - name: 发布正式版或预发布版
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,4 +114,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
             --title "LuCI App FRP $GITHUB_REF_NAME" --notes-file release/notes.md \
-            release/*.zip release/SHA256SUMS
+            release/*.zip release/*.ipk release/*.apk release/frp-packages.adb \
+            release/update.json release/update.json.sig release/SHA256SUMS

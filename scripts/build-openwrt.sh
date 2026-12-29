@@ -95,7 +95,7 @@ build_package() (
         $2 ~ /^(base|packages|luci)$/ || $3 == "base"
     ' feeds.conf.default > feeds.conf
     ./scripts/feeds update -a
-    ./scripts/feeds install luci-base luci-compat luci-lua-runtime
+    ./scripts/feeds install luci-base luci-compat luci-lua-runtime lua curl ca-bundle usign
 
     cat > .config <<EOF
 CONFIG_TARGET_${target%/*}=y

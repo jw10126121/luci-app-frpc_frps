@@ -30,7 +30,11 @@ reject() {
 for app in frpc frps; do (
 	pkg="luci-app-$app"
 	version=$(sed -n 's/^PKG_VERSION:=//p' "$pkg/Makefile")
-	grep -Fq "$pkg v$version</p>" "$pkg/luasrc/view/$app/status_header.htm"
+	revision=$(sed -n 's/^PKG_RELEASE:=//p' "$pkg/Makefile")
+	grep -Fq ">$version-r$revision</b>" "$pkg/luasrc/view/$app/status_header.htm"
+	grep -Fq 'id="frp-check"' "$pkg/luasrc/view/$app/status_header.htm"
+	! grep -Fq '"update"}, template' "$pkg/luasrc/controller/$app.lua" || exit 1
+	test -x "$pkg/root/usr/libexec/$pkg-update"
 	. "./luci-app-$app/root/etc/init.d/$app"
 	_log() { :; }
 	CONFIG_FOLDER=$work
