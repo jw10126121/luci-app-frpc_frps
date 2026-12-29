@@ -68,6 +68,9 @@
 #frp-panel.frp-dark .good { background:#153d35; color:#84e7c4; }
 #frp-panel.frp-dark .warn { background:#45361f; color:#ffd38c; }
 #frp-panel.frp-dark .bad, #frp-panel.frp-dark pre { background:#48282b; color:#ffb1a6; }
+#frp-panel #frp-progress { list-style:none; margin:12px 0; padding:0 6px; font-size:13px; color:var(--sub); }
+#frp-panel #frp-progress li { list-style:none; padding:3px 0; }
+#frp-panel #frp-progress:not([hidden]) ~ .group { display:none; }
 @keyframes frp-turn { to { transform:rotate(360deg) } }
 @media(max-width:900px) {
  #frp-panel .summary { display:grid; grid-template-columns:1fr auto; gap:16px; padding:15px 13px; }
@@ -91,7 +94,7 @@
    <div><b>Frps</b><div class="state" id="frp-state">检测中…</div></div>
   </div>
   <div class="metrics">
-   <div>插件版本<b id="frp-version">3.1.1-r1</b></div>
+   <div>插件版本<b id="frp-version">3.1.2-r1</b></div>
    <div>FRP 版本<b id="frp-core"><%=pcdata(self.program or '未知')%></b></div>
    <div>程序路径<b id="frp-path"><%=pcdata(self.path or '未设置')%></b></div>
   </div>
@@ -102,6 +105,7 @@
   <div class="heading"><b id="frp-title">版本更新</b><button type="button" id="frp-x" aria-label="关闭窗口">✕</button></div>
   <div class="body">
    <div class="notice" role="status"><svg aria-hidden="true" viewBox="0 0 24 24"><path/></svg><div><strong id="frp-result"></strong><p id="frp-info"></p></div></div>
+   <ol id="frp-progress" aria-label="升级进度" hidden></ol>
    <div class="group">
     <strong><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>LuCI 插件<small>luci-app-frps</small></strong>
     <dl><dt>当前版本</dt><dd id="frp-current"></dd><dt>最新版本</dt><dd id="frp-latest"></dd></dl>
@@ -205,21 +209,101 @@
   });
  }
 
+ const stages = ['获取更新清单', '验证数字签名', '下载安装包', '校验文件完整性',
+  '记录服务状态并备份配置', '安装插件', '恢复配置和服务状态', '核对运行状态及自启动'];
+ const progress = item('progress');
+ const key = 'luci-app-frps-update-job';
+ const checkLabel = item('check').lastChild;
+ let job, timer, polling = false;
+ function remember(id) {
+  job = id;
+  try {
+   if (id) localStorage.setItem(key, String(id));
+   else localStorage.removeItem(key);
+  } catch (err) { /* Storage may be disabled. */ }
+ }
+ function displayJob(data) {
+  const active = data.active;
+  installing = false;
+  remember(active ? data.job : null);
+  checkLabel.nodeValue = active ? '查看进度' : '检查更新';
+  if (data.current) item('current').textContent = item('version').textContent = data.current;
+  item('latest').textContent = data.target || '—';
+  item('local').textContent = item('core').textContent;
+  details.hidden = true;
+  progress.hidden = false;
+  progress.textContent = '';
+  stages.forEach((label, i) => {
+   const row = document.createElement('li');
+   if (i === 5 && data.installFailed) {
+    row.textContent = '× ' + label;
+    row.className = 'failed';
+    progress.appendChild(row);
+    return;
+   }
+   const current = i + 1 === data.step;
+   const done = i + 1 < data.step || (!active && (data.ok || (data.installFailed && data.recovered)));
+   row.textContent = (done ? '✓ ' : current ? (active ? '● ' : '× ') : '○ ') + label;
+   row.className = done ? 'running' : current ? (active ? 'highlight' : 'failed') : '';
+   progress.appendChild(row);
+  });
+  if (active) {
+   show('loading', '正在更新插件 · ' + data.step + '/8', data.message + '。可关闭弹窗，请勿重启路由器。');
+   timer = setTimeout(poll, 1200);
+  } else {
+   let message = data.message || '请核对已安装版本和服务状态。';
+   if (data.backup) message += '\n配置备份：' + data.backup;
+   show(data.ok ? 'good' : 'bad', data.ok ? '安装完成' : '更新未完全成功', message);
+   if (!modal.open) checkLabel.nodeValue = '查看结果';
+  }
+ }
+ function poll() {
+  if (polling || pending) return;
+  clearTimeout(timer);
+  polling = true;
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '<%=dsp.build_url("admin/services/frps/update_status")%>', true);
+  xhr.timeout = 8000;
+  xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+  xhr.onloadend = function () {
+   polling = false;
+   let data;
+   try { data = JSON.parse(xhr.responseText); } catch (err) {}
+   if (pending) return;
+   if (xhr.status === 200 && data && data.job && (data.active || data.job === job)) {
+    displayJob(data);
+   } else if (job) {
+    if (xhr.status === 200 && data && data.ok && !data.active) {
+     remember(null);
+     checkLabel.nodeValue = '检查更新';
+     return show('warn', '未找到原任务', '请检查软件包版本和服务状态。');
+    }
+    show('warn', '暂时无法获取进度', '后台任务可能仍在执行，将自动重试。若登录已过期，请重新登录。');
+    timer = setTimeout(poll, 5000);
+   }
+  };
+  xhr.send('token=' + encodeURIComponent('<%=dsp.context.authtoken%>'));
+ }
+ try { job = Number(localStorage.getItem(key)) || null; } catch (err) {}
+ if (job) checkLabel.nodeValue = '查看进度';
+ poll();
+
  function request(version) {
-  if (pending) return;
+  if (pending || job) return;
+  progress.hidden = true;
   installing = !!version;
   const xhr = pending = new XMLHttpRequest();
   const url = installing ? '<%=dsp.build_url("admin/services/frps/install_update")%>' : '<%=dsp.build_url("admin/services/frps/check_update")%>';
   let body = 'token=' + encodeURIComponent('<%=dsp.context.authtoken%>');
   if (installing) {
    body += '&version=' + encodeURIComponent(version);
-   show('loading', '正在安装更新…', '正在备份配置并更新插件，请勿关闭页面或重启路由器。');
+   show('loading', '正在启动后台任务…', '请等待路由器确认。');
   } else {
    checked({});
    show('loading', '正在检查更新…', '正在获取发布信息并验证签名。');
   }
   xhr.open('POST', url, true);
-  xhr.timeout = 120000;
+  xhr.timeout = version ? 15000 : 210000;
   xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
   xhr.onloadend = function () {
    if (pending !== xhr) return;
@@ -228,23 +312,24 @@
    let data;
    try { data = JSON.parse(xhr.responseText); } catch (err) {}
    if (xhr.status !== 200 || !data || typeof data.ok !== 'boolean') {
-    if (version) return show('warn', '未收到安装结果', '请先在软件包管理器中确认版本。');
+    if (version) {
+     show('warn', '未收到启动确认', '请核对后台任务和已安装版本，避免重复安装。');
+     poll();
+     return;
+    }
     return show('bad', '检查失败', '请确认网络和登录状态后重试。', '重新检查', check);
    }
    if (!version) return checked(data);
-   if (data.ok) {
-    item('current').textContent = item('version').textContent = data.current || version;
-    item('latest').className = '';
-   }
-   let message = data.message || (data.ok ? '请刷新页面并检查服务状态。' : '请重新检查更新。');
-   if (data.backup && !message.includes(data.backup)) message += '\n配置备份：' + data.backup;
-   show(data.ok ? 'good' : 'bad', data.ok ? '安装完成' : '安装失败', message);
+   if (data.job) return displayJob(data);
+   show('bad', '无法启动更新', data.message || '请检查后台任务状态。');
   };
   xhr.send(body);
  }
  function check() {
   syncTheme();
   if (!modal.open) modal.showModal();
+  if (job) { poll(); return; }
+  if (checkLabel.nodeValue === '查看结果') { checkLabel.nodeValue = '检查更新'; return; }
   request();
  }
  item('check').onclick = check;

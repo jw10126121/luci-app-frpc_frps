@@ -31,30 +31,31 @@ function index()
 	entry({"admin", "services", "frps", "log"}, cbi("frps/log"), _("查看日志"), 6).leaf = true
 	entry({"admin", "services", "frps", "check_update"}, post("action_check_update"))
 	entry({"admin", "services", "frps", "install_update"}, post("action_install_update"))
+	entry({"admin", "services", "frps", "update_status"}, post("action_update_status"))
 end
 
-local function run_update(install)
+local function run_update(action)
 	http.prepare_content("application/json")
 	if require("luci.dispatcher").context.authuser ~= "root" then
 		return http.write_json({ ok = false, message = "请使用 root 管理员账号操作。" })
 	end
 
 	local command = "/usr/libexec/luci-app-frps-update "
-	if install then
+	if action == "start" then
 		local version = http.formvalue("version")
 		if type(version) ~= "string" or #version > 64 or not version:match("^%d+%.%d+%.%d+%-r%d+$") then
 			return http.write_json({ ok = false, message = "目标版本无效，请重新检查更新。" })
 		end
-		command = command .. "install " .. version
+		command = command .. "start " .. version
 	else
-		command = command .. "check"
+		command = command .. action
 	end
 
 	local valid, result = pcall(require("luci.jsonc").parse, sys.exec(command .. " 2>/dev/null"))
 	if not valid or type(result) ~= "table" or type(result.ok) ~= "boolean" then
 		result = { ok = false, message = "更新工具未返回有效结果，请检查软件包状态。" }
 	end
-	if not install then
+	if action == "check" then
 		local file = uci:get("frps", "main", "client_file")
 		if type(file) == "string" and file:sub(1, 1) == "/" then
 			result.path = file
@@ -68,11 +69,15 @@ local function run_update(install)
 end
 
 function action_check_update()
-	run_update(false)
+	run_update("check")
+end
+
+function action_update_status()
+	run_update("status")
 end
 
 function action_install_update()
-	run_update(true)
+	run_update("start")
 end
 
 function action_status()

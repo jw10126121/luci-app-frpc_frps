@@ -8,7 +8,7 @@ local pkg = 'luci-app-' .. app
 local dir = '/etc/' .. pkg
 local config = '/etc/config/' .. app
 local releases = 'https://github.com/jw10126121/luci-app-frpc_frps/releases'
-local curl = "curl -q -fsL --proto '=https' --proto-redir '=https' --connect-timeout 4 --max-time 10 "
+local curl = "curl -q -fsL --proto '=https' --proto-redir '=https' --connect-timeout 8 --max-time 20 "
 local result = {ok=false, available=false}
 local work, lock
 
@@ -58,19 +58,77 @@ local function platform()
     return series
 end
 
+local state = '/var/run/' .. pkg .. '-update.json'
+local init = '/etc/init.d/' .. app
+local job
+
+-- Publish a complete snapshot. Never expose config contents or raw curl output.
+local function progress(step, detail, done)
+    if not job then return end
+    result.step = step
+    local snapshot = {job=job, target=arg[2], step=step, active=not done,
+        ok=not done or result.ok, installFailed=result.installFailed, recovered=result.recovered,
+        message=detail, current=result.current, backup=result.backup}
+    local path = state .. '.new'
+    local saved = fs.writefile(path, json.stringify(snapshot)) and fs.rename(path, state)
+    -- Reporting failures must never interrupt recovery after package installation.
+    if not saved and step == 1 and not done then error('无法写入升级进度', 0) end
+end
+
+local function status()
+    local raw = fs.readfile(state)
+    if not raw then return {ok=true, active=false} end
+    local data = json.parse(raw)
+    ensure(type(data) == 'table' and type(data.job) == 'number', '无法读取升级进度')
+    if data.active then
+        local cmd = fs.readfile('/proc/' .. data.job .. '/cmdline') or ''
+        if not cmd:find('/usr/libexec/' .. pkg .. '-update', 1, true) then
+            data.active, data.ok = false, false
+            data.message = '升级进程已中断，请检查已安装版本及服务状态。'
+        end
+    end
+    return data
+end
+
+local function start()
+    ensure(arg[2] and #arg[2] <= 48 and arg[2]:match('^%d+%.%d+%.%d+%-r%d+$'), '目标版本无效')
+    -- The worker owns the lock. Detach all CGI streams before acknowledging it.
+    local pid = tonumber(capture("(trap '' HUP; exec /usr/libexec/" .. pkg .. '-update install '
+        .. arg[2] .. ' </dev/null >/dev/null 2>&1) & echo $!'))
+    ensure(pid, '无法启动后台升级')
+    for _ = 1, 30 do
+        nixio.nanosleep(0, 100000000)
+        local data = status()
+        if data.job == pid then return data end
+        if not fs.access('/proc/' .. pid) then break end
+    end
+    error('后台任务未确认启动，请检查是否已有插件正在升级。', 0)
+end
+
+local errors = {[6]='DNS 解析失败', [7]='连接失败', [28]='连接或下载超时', [35]='TLS 握手失败',
+    [60]='证书验证失败，请检查系统时间和 CA 证书', [63]='文件超出大小限制', [23]='文件写入失败，请检查临时空间'}
+local transient = {[5]=true,[6]=true,[7]=true,[18]=true,[28]=true,[35]=true,[52]=true,[55]=true,[56]=true,[92]=true}
 local function download(url, file, limit)
-    if file == 'update.json' then
-        local status = capture(curl .. " -w '%{http_code}' --max-filesize " .. limit .. ' -o ' .. work .. '/' .. file
-            .. ' ' .. url .. '/' .. file .. ' || echo failed')
-        if status:match('^404') then
+    local failure
+    for attempt = 1, 4 do
+        if attempt > 1 then
+            progress(result.step, failure .. '，正在重试 ' .. (attempt-1) .. '/3')
+            nixio.nanosleep(attempt-1, 0)
+        end
+        local output = capture(curl .. "-w '%{http_code}' --max-filesize " .. limit .. ' -o ' .. work .. '/' .. file
+            .. ' ' .. url .. '/' .. file .. ' 2>/dev/null; echo :$?')
+        local http, code = output:match('^(%d%d%d):(%d+)$')
+        http, code = tonumber(http), tonumber(code)
+        if code == 0 and http == 200 then return end
+        if http == 404 and file == 'update.json' then
             result.reason = 'missing'
             error('正式版未提供 update.json，当前版本可继续使用，请稍后再试。', 0)
         end
-        ensure(status == '200', '下载更新清单失败，请检查 GitHub 连接')
-        return
+        local reason = errors[code] or (http and http >= 300 and 'HTTP ' .. http) or '下载失败'
+        failure = file .. ' ' .. reason .. '（curl ' .. tostring(code) .. '）'
+        if not (transient[code] or http == 408 or http == 429 or (http and http >= 500)) then break end
     end
-    ensure(run(curl .. '--max-filesize ' .. limit .. ' -o ' .. work .. '/' .. file .. ' ' .. url .. '/' .. file),
-        '下载 ' .. file .. ' 失败，请检查 GitHub 连接及正式版附件')
+    error(failure, 0)
 end
 
 local function validate(asset, expected)
@@ -85,6 +143,7 @@ local function check(series)
     ensure(fs.access(key), '此构建未内置更新公钥，请手动安装含公钥的官方插件')
     download(releases .. '/latest/download', 'update.json', 65536)
     download(releases .. '/latest/download', 'update.json.sig', 2048)
+    progress(2, '正在验证更新清单签名')
     result.reason = 'signature'
     ensure(run('usign -V -p ' .. key .. ' -m ' .. work .. '/update.json -x ' .. work .. '/update.json.sig'),
         '更新清单签名验证失败，请稍后重试')
@@ -119,8 +178,43 @@ local function check(series)
     return asset, m.index, releases .. '/download/v' .. m.version
 end
 
-local function fetch(url, asset)
-    download(url, asset.file, asset.size)
+local function running()
+    local raw = capture([[ubus call service list '{"name":"]] .. app .. [["}']])
+    local services = json.parse(raw)
+    ensure(type(services) == 'table', '无法读取 procd 服务状态')
+    local service = services[app]
+    for _, instance in pairs(service and service.instances or {}) do
+        if instance.running == true then return true end
+    end
+    return false
+end
+
+local function enabled()
+    ensure(fs.access(init, 'x'), '无法访问启动脚本 ' .. init)
+    return run(init .. ' enabled')
+end
+
+local function recover(before, backup)
+    progress(7, '正在恢复配置和服务状态')
+    local changed = not run('cmp -s ' .. backup .. ' ' .. config)
+    local restored = not changed or run('cp -p ' .. backup .. ' ' .. config .. '.restore && mv -f ' .. config .. '.restore ' .. config)
+    if enabled() ~= before.enabled then run(init .. (before.enabled and ' enable' or ' disable')) end
+    ensure(restored, '配置恢复失败，请从 ' .. backup .. ' 手动恢复')
+    local active = running()
+    if before.running and (not active or changed) then
+        run(init .. (active and ' restart' or ' start'))
+    elseif not before.running and active then
+        run(init .. ' stop')
+    end
+    progress(8, '正在核对运行状态和开机自启动')
+    for _ = 1, 6 do
+        nixio.nanosleep(1, 0)
+        if running() == before.running and enabled() == before.enabled then return end
+    end
+    error('服务运行状态或开机自启动未恢复，请检查 ' .. app .. ' 服务和日志。', 0)
+end
+
+local function verify(asset)
     local path = work .. '/' .. asset.file
     ensure(fs.stat(path, 'size') == asset.size and capture('sha256sum ' .. path):match('^%S+') == asset.sha256,
         asset.file .. ' 大小或 SHA-256 校验失败')
@@ -128,31 +222,44 @@ end
 
 local function install(asset, index, url)
     ensure(result.available and arg[2] == result.latest, '版本已变化或无需升级，请重新检查')
-    fetch(url, asset)
+    progress(3, '正在下载插件安装包')
+    download(url, asset.file, asset.size)
+    if result.format == 'apk' then download(url, index.file, index.size) end
+    progress(4, '正在校验大小和 SHA-256')
+    verify(asset)
     local command
     if result.format == 'apk' then
-        fetch(url, index)
+        verify(index)
         -- Install by name from an isolated local index to avoid a file hash pin in world.
         ensure(fs.writefile(work .. '/repositories', 'ndx ' .. work .. '/' .. index.file .. '\n'), '无法写入本地索引路径')
         command = 'apk --no-network --repositories-file ' .. work .. '/repositories --allow-untrusted add --upgrade ' .. pkg
     else
         command = 'opkg install ' .. work .. '/' .. asset.file
     end
+    progress(5, '正在记录服务状态并备份配置')
+    local before = {running=running(), enabled=enabled()}
     ensure(run('uci -q show ' .. app .. '.main') and capture('uci changes ' .. app) == '', '请先保存并应用配置，确认主配置有效')
     local backup = dir .. '/config.backup'
     ensure(run('umask 077 && cat ' .. config .. ' > ' .. backup .. '.new && mv -f ' .. backup .. '.new ' .. backup), '无法备份 UCI 配置，已取消安装')
     result.backup = backup
+    progress(6, '正在安装 ' .. pkg)
     local success = run(command)
-    if not run('cmp -s ' .. backup .. ' ' .. config) then
-        ensure(run('cp -p ' .. backup .. ' ' .. config .. '.restore && mv -f ' .. config .. '.restore ' .. config),
-            '恢复配置失败，请从 ' .. backup .. ' 手动恢复')
-    end
-    ensure(success and installed() == result.latest, '安装未完成或版本不符，请检查包管理器。配置备份位于 ' .. backup)
-    result.current, result.available = result.latest, false
-    result.message = '插件已更新，请刷新页面并检查服务状态'
+    result.installFailed = not success
+    local recovered, problem = pcall(recover, before, backup)
+    result.recovered = recovered
+    result.current = installed()
+    local updated = success and result.current == result.latest
+    result.installFailed = not updated
+    local message = updated and '插件已更新' or '安装未完成或版本不符，请检查包管理器'
+    if not recovered then error(message .. '。' .. tostring(problem), 0) end
+    ensure(updated, message .. '。已核对配置和服务状态。')
+    result.available = false
+    result.message = '插件已更新，配置和服务状态已核对。请刷新页面。'
 end
 
 local function main()
+    if arg[1] == 'status' then result = status(); return end
+    if arg[1] == 'start' then result = start(); return end
     ensure(arg[1] == 'check' or arg[1] == 'install', '操作无效')
     if arg[1] == 'check' then
         local official = capture(curl .. "-I -o /dev/null -w '%{url_effective}' https://github.com/fatedier/frp/releases/latest"):match('/tag/v([%d.]+)$')
@@ -160,6 +267,8 @@ local function main()
     else
         lock = nixio.open('/var/lock/luci-app-frp-update.lock', 'w', '0600')
         ensure(lock and lock:lock('tlock'), '另一个插件正在更新或无法取得更新锁')
+        job = nixio.getpid()
+        progress(1, '正在获取更新清单')
     end
     work = capture('mktemp -d /tmp/luci-frp.XXXXXX')
     ensure(work:match('^/tmp/luci%-frp%.%w+$'), '无法创建临时目录')
@@ -171,5 +280,6 @@ end
 local ok, err = pcall(main)
 if not ok then result.message, result.available = tostring(err), false end
 if work and work:match('^/tmp/luci%-frp%.%w+$') then run('rm -rf ' .. work) end
+if job then progress(result.step, result.message, true) end
 if lock then lock:close() end
 print(json.stringify(result))
