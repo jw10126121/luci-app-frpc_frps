@@ -29,7 +29,8 @@ local function run(command)
     return os.execute('(' .. command .. ') >/dev/null 2>&1') == 0
 end
 
-local function installed()
+local function installed(name)
+    local pkg = name or pkg
     if result.format == 'apk' then
         local info = capture('apk --no-network --repositories-file /dev/null info -ev ' .. pkg)
         if info:sub(1, #pkg+1) == pkg .. '-' then return info:sub(#pkg+2) end
@@ -61,13 +62,14 @@ end
 local state = '/var/run/' .. pkg .. '-update.json'
 local init = '/etc/init.d/' .. app
 local job
+local core = arg[1] == 'core' or arg[1] == 'start_core'
 
 -- Publish a complete snapshot. Never expose config contents or raw curl output.
 local function progress(step, detail, done)
     if not job then return end
     result.step = step
-    local snapshot = {job=job, target=arg[2], step=step, active=not done,
-        ok=not done or result.ok, installFailed=result.installFailed, recovered=result.recovered,
+    local snapshot = {job=job, coreJob=core, program=result.program, target=arg[2], step=step, active=not done,
+        ok=not done or result.ok, installFailed=result.installFailed, failedStep=result.failedStep, recovered=result.recovered,
         message=detail, current=result.current, backup=result.backup}
     local path = state .. '.new'
     local saved = fs.writefile(path, json.stringify(snapshot)) and fs.rename(path, state)
@@ -93,7 +95,7 @@ end
 local function start()
     ensure(arg[2] and #arg[2] <= 48 and arg[2]:match('^%d+%.%d+%.%d+%-r%d+$'), '目标版本无效')
     -- The worker owns the lock. Detach all CGI streams before acknowledging it.
-    local pid = tonumber(capture("(trap '' HUP; exec /usr/libexec/" .. pkg .. '-update install '
+    local pid = tonumber(capture("(trap '' HUP; exec /usr/libexec/" .. pkg .. (core and '-update core ' or '-update install ')
         .. arg[2] .. ' </dev/null >/dev/null 2>&1) & echo $!'))
     ensure(pid, '无法启动后台升级')
     for _ = 1, 30 do
@@ -115,7 +117,8 @@ local function download(url, file, limit)
             progress(result.step, failure .. '，正在重试 ' .. (attempt-1) .. '/3')
             nixio.nanosleep(attempt-1, 0)
         end
-        local output = capture(curl .. "-w '%{http_code}' --max-filesize " .. limit .. ' -o ' .. work .. '/' .. file
+        local options = limit > 2097152 and '--max-time 180 ' or ''
+        local output = capture(curl .. options .. "-w '%{http_code}' --max-filesize " .. limit .. ' -o ' .. work .. '/' .. file
             .. ' ' .. url .. '/' .. file .. ' 2>/dev/null; echo :$?')
         local http, code = output:match('^(%d%d%d):(%d+)$')
         http, code = tonumber(http), tonumber(code)
@@ -131,19 +134,19 @@ local function download(url, file, limit)
     error(failure, 0)
 end
 
-local function validate(asset, expected)
+local function validate(asset, expected, limit)
     ensure(type(asset) == 'table' and asset.file == expected and type(asset.size) == 'number'
-        and asset.size > 0 and asset.size <= 2097152 and asset.size == math.floor(asset.size)
+        and asset.size > 0 and asset.size <= (limit or 2097152) and asset.size == math.floor(asset.size)
         and type(asset.sha256) == 'string' and #asset.sha256 == 64 and asset.sha256:match('^[0-9a-f]+$'),
         '清单中的文件名、大小或摘要无效')
 end
 
-local function check(series)
+local function manifest(source)
     local key = dir .. '/update.pub'
     ensure(fs.access(key), '此构建未内置更新公钥，请手动安装含公钥的官方插件')
-    download(releases .. '/latest/download', 'update.json', 65536)
-    download(releases .. '/latest/download', 'update.json.sig', 2048)
-    progress(2, '正在验证更新清单签名')
+    download(source, 'update.json', 65536)
+    download(source, 'update.json.sig', 2048)
+    if not result.step or result.step < 3 then progress(2, '正在验证更新清单签名') end
     result.reason = 'signature'
     ensure(run('usign -V -p ' .. key .. ' -m ' .. work .. '/update.json -x ' .. work .. '/update.json.sig'),
         '更新清单签名验证失败，请稍后重试')
@@ -151,6 +154,11 @@ local function check(series)
     local m = json.parse(fs.readfile(work .. '/update.json') or '')
     ensure(type(m) == 'table' and m.schema == 1 and m.channel == 'stable' and semver(m.version)
         and semver(m.frp) and type(m.packages) == 'table', '更新清单无效或不是正式版')
+    return m
+end
+
+local function check(series)
+    local m = manifest(releases .. '/latest/download')
     local asset
     for _, entry in ipairs(m.packages) do
         if entry.name == pkg and entry.format == result.format and entry.openwrt == series then
@@ -175,7 +183,7 @@ local function check(series)
     end
     result.latest, result.frp, result.size = version, m.frp, asset.size
     result.notes = type(m.notes) == 'string' and m.notes or ''
-    return asset, m.index, releases .. '/download/v' .. m.version
+    return asset, m.index, releases .. '/download/v' .. m.version, m
 end
 
 local function running()
@@ -257,10 +265,158 @@ local function install(asset, index, url)
     result.message = '插件已更新，配置和服务状态已核对。请刷新页面。'
 end
 
+local binary = '/usr/bin/' .. app
+local function coreAsset(m, arch, series)
+    local found
+    for _, a in ipairs(m.cores or {}) do
+        if a.name == app and a.arch == arch and a.openwrt == series and a.format == result.format then
+            ensure(not found, '核心包重复')
+            found = a
+        end
+    end
+    ensure(found and type(found.version) == 'string' and #found.version <= 48
+        and found.version:match('^(%d+%.%d+%.%d+)%-r%d+$') == m.frp, '没有适用于本机架构的核心包')
+    local name = arch .. '-' .. app
+    if result.format == 'apk' then
+        validate(found, name .. '-' .. found.version .. '.apk', 33554432)
+        validate(found.index, arch .. '-frp-packages.adb')
+    else
+        validate(found, name .. '_' .. found.version .. '_' .. arch .. '.ipk', 33554432)
+    end
+    return found
+end
+
+local function corePlan(m, series)
+    local info = {}
+    result.core = info
+    local release = fs.readfile('/etc/openwrt_release') or ''
+    local arch = release:match([[DISTRIB_ARCH=['"]?([%w_%-]+)]])
+    ensure(arch and (arch == 'x86_64' or arch == 'aarch64_generic' or arch == 'aarch64_cortex-a53'
+        or arch == 'aarch64_cortex-a72'), '暂不支持该设备架构')
+    info.arch = arch
+    local a = coreAsset(m, arch, series)
+    info.latest, info.size = a.version, a.size
+    ensure(capture('uci -q get ' .. app .. '.main.client_file') == binary and run('test -f ' .. binary .. ' && test ! -L ' .. binary),
+        '仅支持系统默认路径 ' .. binary .. ' 下的普通文件')
+    local old = installed(app)
+    ensure(old and old:match('^%d+%.%d+%.%d+%-r%d+$') and capture(binary .. ' -v') == old:match('^(.+)%-r'),
+        '核心未由包管理器安装或版本不匹配')
+    info.current = old
+    if old == a.version then info.message = '核心已是项目配套版本'; return end
+    local newer
+    if result.format == 'apk' then newer = capture('apk version -t ' .. a.version .. ' ' .. old) == '>'
+    else newer = run('opkg compare-versions ' .. a.version .. " '>>' " .. old) end
+    ensure(newer, '当前核心无需升级')
+    local tag = (m.rollback or {})[old]
+    ensure(semver(tag), '缺少当前版本的签名回滚包，已禁用核心升级')
+    info.available = true
+    return a, tag
+end
+
+local function space(path, kib)
+    local free = tonumber(capture("df -Pk " .. path .. " | awk 'END {print $4}'"))
+    ensure(free and free >= kib, path .. ' 可用空间不足或无法读取，至少需要 ' .. kib .. ' KiB')
+end
+
+local function stage(url, a, sub)
+    download(url, a.file, a.size)
+    verify(a)
+    local path = work .. '/' .. sub
+    local file = path .. '/' .. a.file:sub(#a.arch+2)
+    ensure(run('mkdir ' .. path .. ' && mv ' .. work .. '/' .. a.file .. ' ' .. file), '无法准备核心包')
+    if result.format == 'apk' then
+        ensure(run('apk --allow-untrusted extract --destination ' .. path .. ' ' .. file), '无法解包，请确认 apk 支持 extract')
+    else
+        ensure(run('tar -xzOf ' .. file .. ' ./data.tar.gz | tar -xzf - -C ' .. path), 'IPK 解包失败')
+    end
+    ensure(capture(path .. binary .. ' -v') == a.version:match('^(.+)%-r'), '核心架构或版本不匹配')
+    return file, path .. binary
+end
+
+local function matches(path)
+    local hash = capture('sha256sum ' .. path):match('^%x+')
+    return hash and #hash == 64 and capture('sha256sum ' .. binary):match('^%x+') == hash
+end
+
+local function health(before)
+    if enabled() ~= before.enabled then run(init .. (before.enabled and ' enable' or ' disable')) end
+    if before.running then
+        ensure(run(init .. ' restart'), '服务重启失败')
+    elseif running() then run(init .. ' stop') end
+    for i=1,6 do
+        nixio.nanosleep(1,0)
+        ensure(running() == before.running and enabled() == before.enabled, '服务运行状态或自启动异常')
+        if not before.running then break end
+    end
+end
+
+local function upgradeCore(m, series, url)
+    local a, tag = corePlan(m, series)
+    local info = result.core
+    ensure(a and arg[2] == a.version, '版本已变化，请重新检查')
+    progress(3, '正在核对旧版签名并准备回滚包')
+    local previous = releases .. '/download/v' .. tag
+    local prior = manifest(previous)
+    ensure(prior.version == tag, '回滚清单版本不符')
+    local old = coreAsset(prior, info.arch, series)
+    ensure(old.version == info.current, '回滚包版本不符')
+    space('/tmp', math.ceil((old.size + a.size)/1024) + 65536)
+    space('/usr/bin', 32768)
+    local rollback, original = stage(previous, old, 'old')
+    ensure(matches(original), '旧包与本机核心内容不同，已取消升级')
+    progress(4, '正在下载并校验新核心')
+    local file, candidate = stage(url, a, 'new')
+    local installCmd, undo
+    if result.format == 'apk' then
+        download(url, a.index.file, a.index.size)
+        verify(a.index)
+        local index = work .. '/new/frp-packages.adb'
+        ensure(fs.rename(work .. '/' .. a.index.file, index) and fs.writefile(work .. '/repositories', 'ndx ' .. index .. '\n'), '索引写入失败')
+        local apk = 'apk --no-network --allow-untrusted --repositories-file '
+        installCmd = apk .. work .. '/repositories add --upgrade ' .. app
+        undo = apk .. '/dev/null add ' .. rollback
+    else
+        installCmd = 'opkg install ' .. file
+        undo = 'opkg --force-downgrade install ' .. rollback
+    end
+    progress(5, '正在用新核心验证当前 UCI 配置')
+    local temp = work .. '/check.toml'
+    ensure(capture('uci changes ' .. app) == '' and run(init .. ' check_core ' .. temp)
+        and run(candidate .. ' verify -c ' .. temp), '请保存并应用设置，确认当前配置可通过新版校验')
+    ensure(installed(app) == old.version and matches(original), '本机核心已变化，请重新检查')
+    local before = {running=running(), enabled=enabled()}
+    progress(6, '正在安装 ' .. app .. ' ' .. a.version)
+    local success, problem = pcall(function()
+        ensure(run(installCmd) and installed(app) == a.version and matches(candidate), '安装失败或核心内容不符')
+        progress(7, '正在恢复并检查服务状态')
+        health(before)
+    end)
+    if not success then
+        result.installFailed = true
+        result.failedStep = result.step
+        progress(8, '正在回滚并核对旧版服务')
+        local restored = pcall(function()
+            if installed(app) ~= old.version or not matches(original) then ensure(run(undo), '旧包安装失败') end
+            ensure(installed(app) == old.version and matches(original), '恢复后核心内容不符')
+            health(before)
+        end)
+        result.recovered = restored
+        if not restored then
+            result.backup = rollback
+            work = nil -- Preserve verified package for manual recovery.
+            error(tostring(problem) .. '，回滚未完成，请手动检查服务和旧包。', 0)
+        end
+        error(tostring(problem) .. '，已恢复原版本及服务状态。', 0)
+    end
+    progress(8, '已核对安装结果')
+    result.program = m.frp
+    result.message = app .. ' 已更新至 ' .. a.version .. '，请刷新页面。'
+end
+
 local function main()
     if arg[1] == 'status' then result = status(); return end
-    if arg[1] == 'start' then result = start(); return end
-    ensure(arg[1] == 'check' or arg[1] == 'install', '操作无效')
+    if arg[1] == 'start' or arg[1] == 'start_core' then result = start(); return end
+    ensure(arg[1] == 'check' or arg[1] == 'install' or core, '操作无效')
     if arg[1] == 'check' then
         local official = capture(curl .. "-I -o /dev/null -w '%{url_effective}' https://github.com/fatedier/frp/releases/latest"):match('/tag/v([%d.]+)$')
         if semver(official) then result.official = official end
@@ -272,7 +428,13 @@ local function main()
     end
     work = capture('mktemp -d /tmp/luci-frp.XXXXXX')
     ensure(work:match('^/tmp/luci%-frp%.%w+$'), '无法创建临时目录')
-    local asset, index, url = check(platform())
+    local series = platform()
+    local asset, index, url, m = check(series)
+    if core then upgradeCore(m, series, url)
+    elseif arg[1] == 'check' then
+        local planned, reason = pcall(corePlan, m, series)
+        if not planned then result.core.message = tostring(reason) end
+    end
     if arg[1] == 'install' then install(asset, index, url) end
     result.ok = true
 end

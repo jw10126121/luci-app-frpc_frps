@@ -378,3 +378,14 @@ stop_service() {
 	set_firewall=$(uci get frps.main.set_firewall 2>/dev/null)
 	del_firewall
 }
+
+# Render into the updater's private directory without starting procd or changing live files.
+EXTRA_COMMANDS="$EXTRA_COMMANDS check_core"
+check_core() (
+	local section=main config_error=0
+	umask 077
+	config_load "$NAME" || return 1
+	frps_scetion_validate "$section" || return 1
+	[ "$client_file" = "/usr/bin/$NAME" ] || return 1
+	render_config "$1" && [ "$config_error" = 0 ]
+)

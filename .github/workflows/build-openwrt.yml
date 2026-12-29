@@ -28,6 +28,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y lua5.1 lua-cjson
           lua5.1 tests/update.lua
+          lua5.1 tests/core.lua
       - name: 测试发布脚本
         run: bash tests/release.sh
 
@@ -140,5 +141,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
             --title "LuCI App FRP $GITHUB_REF_NAME" --notes-file release/notes.md \
-            release/*.zip release/*.ipk release/*.apk release/frp-packages.adb \
+            release/*.zip release/*.ipk release/*.apk release/*.adb \
             release/update.json release/update.json.sig release/SHA256SUMS

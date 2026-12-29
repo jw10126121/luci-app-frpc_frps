@@ -38,6 +38,8 @@
 #frp-panel .good { background:#e9f8f1; color:#147150; }
 #frp-panel .warn { background:#fff4de; color:#924d10; }
 #frp-panel .bad { background:#fff0ed; color:#ad3829; }
+#frp-panel #frp-core-info { margin-top:9px; color:var(--sub); }
+#frp-panel #frp-core-update { margin-top:10px; color:var(--blue); border-color:currentColor; }
 #frp-panel .group { padding:18px 0; }
 #frp-panel .group+.group, #frp-panel details { border-top:1px solid var(--line); }
 #frp-panel .group small { margin-left:auto; font-weight:400; }
@@ -94,7 +96,7 @@
    <div><b>Frps</b><div class="state" id="frp-state">检测中…</div></div>
   </div>
   <div class="metrics">
-   <div>插件版本<b id="frp-version">3.1.2-r1</b></div>
+   <div>插件版本<b id="frp-version">3.2.0-r1</b></div>
    <div>FRP 版本<b id="frp-core"><%=pcdata(self.program or '未知')%></b></div>
    <div>程序路径<b id="frp-path"><%=pcdata(self.path or '未设置')%></b></div>
   </div>
@@ -111,8 +113,10 @@
     <dl><dt>当前版本</dt><dd id="frp-current"></dd><dt>最新版本</dt><dd id="frp-latest"></dd></dl>
    </div>
    <div class="group">
-    <strong><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4"/></svg>FRP 程序<small>仅检测</small></strong>
+    <strong><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4"/></svg>FRP 程序<small id="frp-arch"></small></strong>
     <dl><dt>本机版本</dt><dd id="frp-local"></dd><dt>项目打包版本</dt><dd id="frp-package"></dd><dt>上游正式版</dt><dd id="frp-official"></dd></dl>
+    <p id="frp-core-info"></p>
+    <button type="button" id="frp-core-update" hidden>更新核心</button>
    </div>
    <details hidden><summary>更新日志</summary><p id="frp-notes"></p></details>
   </div>
@@ -181,14 +185,24 @@
   modal.scrollTop = 0;
  }
 
+ const coreButton = item('core-update');
  function checked(data) {
+  const core = data.core || {};
+  item('arch').textContent = core.arch || '';
+  item('core-info').textContent = core.message || '';
+  coreButton.hidden = !(data.ok && core.available);
+  coreButton.onclick = () => {
+   coreButton.hidden = true;
+   show('warn', '确认更新 frps 核心？', core.current + ' → ' + core.latest + '。将下载新旧两个包并验证配置。运行中的服务会重启，请通过局域网操作。', '确认安装', () => request(core.latest, true));
+   item('close').focus();
+  };
   if (data.current) item('version').textContent = data.current;
   if (data.program) item('core').textContent = data.program;
   if (data.path) item('path').textContent = data.path;
   item('current').textContent = item('version').textContent;
-  item('local').textContent = item('core').textContent;
+  item('local').textContent = core.current || item('core').textContent;
   item('latest').textContent = data.latest || '—';
-  item('package').textContent = data.frp || '—';
+  item('package').textContent = core.latest || data.frp || '—';
   item('official').textContent = data.official || '—';
   item('latest').className = data.available ? 'highlight' : '';
   item('size').textContent = data.format ? ' · ' + data.format.toUpperCase() + (data.size ? ' · ' + Math.ceil(data.size / 1024) + ' KiB' : '') : '';
@@ -200,10 +214,12 @@
    return show('bad', data.reason === 'signature' ? '签名验证失败' : '检查失败', data.message, '重新检查', check);
   }
   if (!data.available || !data.latest) {
+   if (core.available) return show('', 'FRP 核心可更新', '插件无需升级，可单独更新下方的核心程序。');
    const same = data.latest === data.current;
    return show('good', same ? '已是最新版本' : '无需更新', same ? '当前插件与最新正式版一致。' : '没有更高版本的插件可供安装。');
   }
   show('', '发现新版本 ' + data.latest, '仅更新 LuCI 插件，FRP 程序保持不变。', '立即更新', function () {
+   coreButton.hidden = true;
    show('warn', '确认安装 ' + data.latest + '？', '安装前将备份配置，服务可能短暂中断。请先保存并应用设置，建议通过局域网操作。', '确认安装', () => request(data.latest));
    item('close').focus();
   });
@@ -228,14 +244,26 @@
   remember(active ? data.job : null);
   checkLabel.nodeValue = active ? '查看进度' : '检查更新';
   if (data.current) item('current').textContent = item('version').textContent = data.current;
-  item('latest').textContent = data.target || '—';
+  coreButton.hidden = true;
+  item('core-info').textContent = '';
+  item('size').textContent = '';
+  item('latest').textContent = data.coreJob ? '—' : data.target || '—';
+  if (data.coreJob) item('package').textContent = data.target || '—';
+  if (data.program) item('core').textContent = data.program;
   item('local').textContent = item('core').textContent;
   details.hidden = true;
   progress.hidden = false;
   progress.textContent = '';
-  stages.forEach((label, i) => {
+  const steps = data.coreJob ? ['获取更新清单', '验证数字签名', '验证并准备旧版回滚包', '下载并校验新核心',
+   '用新核心校验配置', '安装核心', '恢复并检查服务', data.installFailed ? '回滚旧版' : '核对安装结果'] : stages;
+  steps.forEach((label, i) => {
    const row = document.createElement('li');
-   if (i === 5 && data.installFailed) {
+   if (data.coreJob && data.failedStep === 6 && i === 6) {
+    row.textContent = '跳过 ' + label;
+    progress.appendChild(row);
+    return;
+   }
+   if (i === (data.failedStep || 6) - 1 && data.installFailed) {
     row.textContent = '× ' + label;
     row.className = 'failed';
     progress.appendChild(row);
@@ -248,11 +276,11 @@
    progress.appendChild(row);
   });
   if (active) {
-   show('loading', '正在更新插件 · ' + data.step + '/8', data.message + '。可关闭弹窗，请勿重启路由器。');
+   show('loading', (data.coreJob ? '正在更新核心 · ' : '正在更新插件 · ') + data.step + '/8', data.message + '。可关闭弹窗，请勿重启路由器。');
    timer = setTimeout(poll, 1200);
   } else {
    let message = data.message || '请核对已安装版本和服务状态。';
-   if (data.backup) message += '\n配置备份：' + data.backup;
+   if (data.backup) message += '\n' + (data.coreJob ? '旧版安装包：' : '配置备份：') + data.backup;
    show(data.ok ? 'good' : 'bad', data.ok ? '安装完成' : '更新未完全成功', message);
    if (!modal.open) checkLabel.nodeValue = '查看结果';
   }
@@ -288,12 +316,12 @@
  if (job) checkLabel.nodeValue = '查看进度';
  poll();
 
- function request(version) {
+ function request(version, coreJob) {
   if (pending || job) return;
   progress.hidden = true;
   installing = !!version;
   const xhr = pending = new XMLHttpRequest();
-  const url = installing ? '<%=dsp.build_url("admin/services/frps/install_update")%>' : '<%=dsp.build_url("admin/services/frps/check_update")%>';
+  const url = coreJob ? '<%=dsp.build_url("admin/services/frps/install_core")%>' : installing ? '<%=dsp.build_url("admin/services/frps/install_update")%>' : '<%=dsp.build_url("admin/services/frps/check_update")%>';
   let body = 'token=' + encodeURIComponent('<%=dsp.context.authtoken%>');
   if (installing) {
    body += '&version=' + encodeURIComponent(version);

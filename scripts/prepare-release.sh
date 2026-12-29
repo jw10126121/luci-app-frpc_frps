@@ -53,8 +53,15 @@ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
                 exit 1
             fi
             files+=("$expected")
+            if [[ $pkg == frpc || $pkg == frps ]]; then
+                # APK filenames omit the target architecture.
+                cp "$expected" "$out/$arch-$expected"
+            fi
         done
-        if [[ $ext == apk ]]; then files+=(frp-packages.adb); fi
+        if [[ $ext == apk ]]; then
+            files+=(frp-packages.adb)
+            cp frp-packages.adb "$out/$arch-frp-packages.adb"
+        fi
         sha256sum "${files[@]}" | diff -u SHA256SUMS -
         zip -q "$out/luci-app-frp-$base-full-openwrt-$sdk-$arch.zip" "${files[@]}" SHA256SUMS
         if [[ $arch == x86_64 ]]; then
@@ -67,15 +74,15 @@ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
     ); done
 done
 cd "$out"
-python3 - "$base" "$version" "$repo/release-notes.txt" "$(package_version luci-app-frpc)" "$(package_version luci-app-frps)" <<'PYTHON'
+python3 - "$base" "$version" "$repo/release-notes.txt" "$(package_version luci-app-frpc)" "$(package_version luci-app-frps)" "$(package_version frp)" "$repo/core-history.txt" <<'PYTHON'
 import hashlib, json, sys
 from pathlib import Path
 
-version, core, notes, client, server = sys.argv[1:]
+version, core, notes, client, server, revision_core, history = sys.argv[1:]
 
-def asset(name):
+def asset(name, limit=2097152):
     data = Path(name).read_bytes()
-    if not 0 < len(data) <= 2097152:
+    if not 0 < len(data) <= limit:
         raise SystemExit(f"Invalid online update asset size: {name}")
     return dict(file=name, size=len(data), sha256=hashlib.sha256(data).hexdigest())
 
@@ -85,7 +92,16 @@ for name, revision in [('luci-app-frpc', client), ('luci-app-frps', server)]:
                          arch='all', **asset(f'{name}_{revision}_all.ipk')))
     packages.append(dict(name=name, version=revision, format='apk', openwrt='25.12',
                          arch='noarch', **asset(f'{name}-{revision}.apk')))
-manifest = dict(schema=1, channel='prerelease' if '-' in version else 'stable',
+cores = []
+for arch in "x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72".split():
+    for name in ('frpc', 'frps'):
+        cores.append(dict(name=name, version=revision_core, format='ipk', openwrt='24.10', arch=arch,
+                          **asset(f'{arch}-{name}_{revision_core}_{arch}.ipk', 32 << 20)))
+        cores.append(dict(name=name, version=revision_core, format='apk', openwrt='25.12', arch=arch,
+                          index=asset(f'{arch}-frp-packages.adb'),
+                          **asset(f'{arch}-{name}-{revision_core}.apk', 32 << 20)))
+rollback = dict(line.split() for line in Path(history).read_text().splitlines() if line and not line.startswith('#'))
+manifest = dict(cores=cores, rollback=rollback, schema=1, channel='prerelease' if '-' in version else 'stable',
                 version=version, frp=core, notes=Path(notes).read_text(encoding='utf-8').strip(),
                 packages=packages, index=asset('frp-packages.adb'))
 payload = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
@@ -93,7 +109,7 @@ if len(payload) > 65536:
     raise SystemExit('Update manifest exceeds 64 KiB. Shorten release-notes.txt.')
 Path('update.json').write_bytes(payload)
 PYTHON
-sha256sum ./*.zip ./*.apk ./*.ipk ./frp-packages.adb ./update.json > SHA256SUMS
+sha256sum ./*.zip ./*.apk ./*.ipk ./*.adb ./update.json > SHA256SUMS
 cat > notes.md <<EOF_NOTES
 LuCI App FRP $tag 配套 [FRP $version](https://github.com/fatedier/frp/releases/tag/v$version)。软件包版本中的 -rN 表示 OpenWrt 打包修订号。
 

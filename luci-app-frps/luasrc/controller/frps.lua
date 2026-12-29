@@ -31,6 +31,7 @@ function index()
 	entry({"admin", "services", "frps", "log"}, cbi("frps/log"), _("查看日志"), 6).leaf = true
 	entry({"admin", "services", "frps", "check_update"}, post("action_check_update"))
 	entry({"admin", "services", "frps", "install_update"}, post("action_install_update"))
+	entry({"admin", "services", "frps", "install_core"}, post("action_install_core"))
 	entry({"admin", "services", "frps", "update_status"}, post("action_update_status"))
 end
 
@@ -41,12 +42,12 @@ local function run_update(action)
 	end
 
 	local command = "/usr/libexec/luci-app-frps-update "
-	if action == "start" then
+	if action == "start" or action == "start_core" then
 		local version = http.formvalue("version")
 		if type(version) ~= "string" or #version > 64 or not version:match("^%d+%.%d+%.%d+%-r%d+$") then
 			return http.write_json({ ok = false, message = "目标版本无效，请重新检查更新。" })
 		end
-		command = command .. "start " .. version
+		command = command .. action .. " " .. version
 	else
 		command = command .. action
 	end
@@ -74,6 +75,10 @@ end
 
 function action_update_status()
 	run_update("status")
+end
+
+function action_install_core()
+	run_update("start_core")
 end
 
 function action_install_update()

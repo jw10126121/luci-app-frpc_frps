@@ -1,0 +1,2 @@
+# Core package version and first stable LuCI release with its signed packages.
+0.72.1-r2 3.2.0

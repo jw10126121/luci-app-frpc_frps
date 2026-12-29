@@ -59,7 +59,14 @@ assert m['schema'] == 1 and m['version'] == version and m['frp'] == core
 assert m['channel'] == ('stable' if '-' not in version else 'prerelease')
 assert m['notes'] == Path(notes).read_text().strip()
 assert m['index']['file'] == 'frp-packages.adb'
-assert len(m['packages']) == 4
+assert len(m['cores']) == 16 and len(m['packages']) == 4
+assert len({(c['name'], c['format'], c['arch']) for c in m['cores']}) == 16
+for c in m['cores']:
+    assert c['version'].startswith(core + '-r')
+    for a in [c, c['index']] if c['format'] == 'apk' else [c]:
+        payload = Path(a['file']).read_bytes()
+        assert payload.decode().strip() == c['arch'] + ' ' + a['file'][len(c['arch'])+1:]
+        assert len(payload) == a['size'] and hashlib.sha256(payload).hexdigest() == a['sha256']
 assert {(p['name'], p['format']) for p in m['packages']} == {
     (n, f) for n in ('luci-app-frpc', 'luci-app-frps') for f in ('ipk', 'apk')}
 for p in m['packages']:
@@ -87,7 +94,7 @@ PYTHON
             (cd "$sdk" && sha256sum -c SHA256SUMS)
         done
         sha256sum -c SHA256SUMS
-        test "$(wc -l < SHA256SUMS)" -eq 17
+        test "$(wc -l < SHA256SUMS)" -eq 37
         echo changed >> update.json
         if usign -V -p "$pub" -m update.json; then exit 1; fi
         for file in *.zip; do unzip -tq "$file" >/dev/null; done

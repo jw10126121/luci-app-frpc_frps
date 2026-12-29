@@ -475,3 +475,15 @@ start_service() {
 	config_load "$NAME"
 	config_foreach start_instance "frpc"
 }
+
+# Render into the updater's private directory without starting procd or changing live files.
+EXTRA_COMMANDS="$EXTRA_COMMANDS check_core"
+check_core() (
+	local section=main config_error=0
+	umask 077
+	config_load "$NAME" || return 1
+	frpc_scetion_validate "$section" || return 1
+	[ "$client_file" = "/usr/bin/$NAME" ] || return 1
+	server_section_validate "$server" || return 1
+	render_config "$1" && [ "$config_error" = 0 ]
+)

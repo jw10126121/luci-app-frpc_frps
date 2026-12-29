@@ -8,6 +8,7 @@ printf '%s\n' sample >"$work/token"
 section=main
 _err() { printf '%s\n' "$*" >&2; }
 uci_validate_section() { [ "$invalid_rule" != 1 ]; }
+config_load() { :; }
 config_get_bool() { rule_enabled=$enabled; }
 config_foreach() { "$1" example "$3"; }
 config_list_foreach() {
@@ -79,5 +80,10 @@ for app in frpc frps; do (
 	check
 	grep -q '^auth.tokenSource.type = "file"' "$out"
 	if grep -q '^auth.token =' "$out"; then exit 1; fi
+	cp "$out" "$work/live"
+	(client_file=/usr/bin/$app; check_core "$work/check.toml")
+	"$client_file" verify -c "$work/check.toml" >/dev/null
+	cmp "$work/live" "$out"
+	if (client_file=/opt/custom; check_core "$work/check.toml"); then exit 1; fi
 	echo "$app $("$client_file" -v) OK"
 ); done
