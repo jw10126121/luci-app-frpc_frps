@@ -63,7 +63,6 @@ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
             cp frp-packages.adb "$out/$arch-frp-packages.adb"
         fi
         sha256sum "${files[@]}" | diff -u SHA256SUMS -
-        zip -q "$out/luci-app-frp-$base-full-openwrt-$sdk-$arch.zip" "${files[@]}" SHA256SUMS
         if [[ $arch == x86_64 ]]; then
             bash "$repo/scripts/prepare-luci.sh" . "$work/$sdk" "$ext"
             if [[ $ext == apk ]]; then cp frp-packages.adb "$out/"; fi
@@ -121,9 +120,9 @@ $(cat "$repo/release-notes.txt")
 | luci-app-frpc | $(package_version luci-app-frpc) |
 | luci-app-frps | $(package_version luci-app-frps) |
 
-- OpenWrt 24.10.8 请选择 IPK，25.12.6 请选择 APK。完整包按设备架构选择。
-- 仅更新插件时，下载对应系统版本的 luci-app-frp 压缩包，四种架构通用。
-- 客户端安装 frpc 和 luci-app-frpc，服务端安装 frps 和 luci-app-frps。
+- OpenWrt 24.10 请选择 IPK，25.12 请选择 APK。请在 /etc/openwrt_release 中查看 DISTRIB_ARCH，按文件名前缀选择核心包。
+- 首次安装时，客户端选择「架构-frpc」和「luci-app-frpc」，服务端选择「架构-frps」和「luci-app-frps」。核验后去掉核心文件名开头的「架构-」再安装。
+- 仅更新插件时，可下载对应系统的单个插件或包含两个插件的 ZIP，四种架构通用。
 - 升级前请备份 /etc/config/frpc 和 /etc/config/frps。下载后可使用 SHA256SUMS 核对文件。
 
 从日期版插件（如 20261228-r2）迁移时，包管理器会视为降级。请先备份配置，再按 [迁移说明](https://github.com/jw10126121/luci-app-frpc_frps/blob/$tag/README.md#迁移日期版插件) 单独安装插件，无需重装 FRP。
