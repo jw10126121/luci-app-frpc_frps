@@ -110,20 +110,14 @@ Path('update.json').write_bytes(payload)
 PYTHON
 sha256sum ./*.zip ./*.apk ./*.ipk ./*.adb ./update.json > SHA256SUMS
 cat > notes.md <<EOF_NOTES
-LuCI App FRP $tag 配套 [FRP $version](https://github.com/fatedier/frp/releases/tag/v$version)。软件包版本中的 -rN 表示 OpenWrt 打包修订号。
+## 更新内容
 
 $(cat "$repo/release-notes.txt")
 
-| 组件 | OpenWrt 软件包版本 |
-| --- | --- |
-| frpc / frps | $(package_version frp) |
-| luci-app-frpc | $(package_version luci-app-frpc) |
-| luci-app-frps | $(package_version luci-app-frps) |
+## 手动安装
 
-- OpenWrt 24.10 请选择 IPK，25.12 请选择 APK。请在 /etc/openwrt_release 中查看 DISTRIB_ARCH，按文件名前缀选择核心包。
-- 首次安装时，客户端选择「架构-frpc」和「luci-app-frpc」，服务端选择「架构-frps」和「luci-app-frps」。核验后去掉核心文件名开头的「架构-」再安装。
-- 仅更新插件时，可下载对应系统的单个插件或包含两个插件的 ZIP，四种架构通用。
-- 升级前请备份 /etc/config/frpc 和 /etc/config/frps。下载后可使用 SHA256SUMS 核对文件。
+- OpenWrt 24.10 选 IPK，25.12 选 APK。
+- 按设备架构下载核心包，搭配对应的通用插件。插件 ZIP 包含两个插件。
 
-从日期版插件（如 20261228-r2）迁移时，包管理器会视为降级。请先备份配置，再按 [迁移说明](https://github.com/jw10126121/luci-app-frpc_frps/blob/$tag/README.md#迁移日期版插件) 单独安装插件，无需重装 FRP。
+[安装说明](https://github.com/jw10126121/luci-app-frpc_frps/blob/$tag/README.md#安装) · [FRP $version](https://github.com/fatedier/frp/releases/tag/v$version) · [日期版迁移](https://github.com/jw10126121/luci-app-frpc_frps/blob/v3.2.0/README.md#迁移日期版插件)
 EOF_NOTES
