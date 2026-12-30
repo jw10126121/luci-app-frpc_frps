@@ -61,6 +61,17 @@ assert m['notes'] == Path(notes).read_text().strip()
 assert m['rollback']['0.72.1-r1'] == '3.0.1'
 assert m['rollback']['0.72.1-r2'] == '3.2.0'
 assert m['rollback']['0.73.0-r1'] == '3.3.0'
+variants = m['rollbackApks']
+assert len(variants) == 8
+for core_pkg in m['cores']:
+    if core_pkg['format'] != 'apk':
+        continue
+    filename = core_pkg['file'].replace(core_pkg['version'], '0.72.1-r1')
+    variant = variants[filename]
+    assert variant['file'] == 'local-' + filename and 0 < variant['size'] <= 32 << 20
+    assert variant['standardBinary'] != variant['localBinary']
+    for field in ('sha256', 'standardBinary', 'localBinary'):
+        assert len(bytes.fromhex(variant[field])) == 32
 assert m['index']['file'] == 'frp-packages.adb'
 assert len(m['cores']) == 16 and len(m['packages']) == 4
 assert len({(c['name'], c['format'], c['arch']) for c in m['cores']}) == 16

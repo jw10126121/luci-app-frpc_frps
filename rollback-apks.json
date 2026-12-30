@@ -1,0 +1,58 @@
+{
+  "aarch64_cortex-a53-frpc-0.72.1-r1.apk": {
+    "file": "local-aarch64_cortex-a53-frpc-0.72.1-r1.apk",
+    "localBinary": "26f6eadba5dc6118f008fef13b6ed2cbea951ff5e80adbf7bca666575217a3a6",
+    "sha256": "8ca1834f572f62051eeb0351de6f90439ca974c6ce79e58dda90b1db96742f43",
+    "size": 5848914,
+    "standardBinary": "b189e4586d2d73b0cb0a71ed2eb9f20f62489db628d86b62ff2e5b623cabdc4e"
+  },
+  "aarch64_cortex-a53-frps-0.72.1-r1.apk": {
+    "file": "local-aarch64_cortex-a53-frps-0.72.1-r1.apk",
+    "localBinary": "ef72ec3e8766fc438e8a6130cb9f6d12a4d3aef85ed288322ae7466dcc8ecfbb",
+    "sha256": "c3e0e6953bbecb42fb3a82e8cfb1109f0ba8236310be07bf2e5facbdfe01d80f",
+    "size": 7058869,
+    "standardBinary": "4162d99f2b48120eff1ed09b3a643d9ab93b61a7559f91959488b583edd49bef"
+  },
+  "aarch64_cortex-a72-frpc-0.72.1-r1.apk": {
+    "file": "local-aarch64_cortex-a72-frpc-0.72.1-r1.apk",
+    "localBinary": "26f6eadba5dc6118f008fef13b6ed2cbea951ff5e80adbf7bca666575217a3a6",
+    "sha256": "11162d43704e1f002dc7625eb04b4897bbd9ee65634215aa65a46aeb2bc0892e",
+    "size": 5848913,
+    "standardBinary": "b189e4586d2d73b0cb0a71ed2eb9f20f62489db628d86b62ff2e5b623cabdc4e"
+  },
+  "aarch64_cortex-a72-frps-0.72.1-r1.apk": {
+    "file": "local-aarch64_cortex-a72-frps-0.72.1-r1.apk",
+    "localBinary": "ef72ec3e8766fc438e8a6130cb9f6d12a4d3aef85ed288322ae7466dcc8ecfbb",
+    "sha256": "d2a3b3614ce53199d77b7651d5ce8b4b4bd0c1eee0f250882a62c8d3382feb63",
+    "size": 7058870,
+    "standardBinary": "4162d99f2b48120eff1ed09b3a643d9ab93b61a7559f91959488b583edd49bef"
+  },
+  "aarch64_generic-frpc-0.72.1-r1.apk": {
+    "file": "local-aarch64_generic-frpc-0.72.1-r1.apk",
+    "localBinary": "26f6eadba5dc6118f008fef13b6ed2cbea951ff5e80adbf7bca666575217a3a6",
+    "sha256": "fb8981a475102607266a97b3cf15045e37d0d8ee0d61253583fcc9cf2566513f",
+    "size": 5848911,
+    "standardBinary": "b189e4586d2d73b0cb0a71ed2eb9f20f62489db628d86b62ff2e5b623cabdc4e"
+  },
+  "aarch64_generic-frps-0.72.1-r1.apk": {
+    "file": "local-aarch64_generic-frps-0.72.1-r1.apk",
+    "localBinary": "ef72ec3e8766fc438e8a6130cb9f6d12a4d3aef85ed288322ae7466dcc8ecfbb",
+    "sha256": "59fb04cc83f3315a50d4ae50e9b2e7fa540b46af542c06ed2209f57a3e2fff2f",
+    "size": 7058867,
+    "standardBinary": "4162d99f2b48120eff1ed09b3a643d9ab93b61a7559f91959488b583edd49bef"
+  },
+  "x86_64-frpc-0.72.1-r1.apk": {
+    "file": "local-x86_64-frpc-0.72.1-r1.apk",
+    "localBinary": "5fa319e643700e7cc65c114d8500dc1c56b8a38ed2fac3f0897609c80f3d720d",
+    "sha256": "3fe98acd3ed2216dea79e4c53a1c278944a8bc9d453240f8745c2aef24f362f9",
+    "size": 6587104,
+    "standardBinary": "36c8d52b620e92243ddd84010ecf29fc0f0456b883120e40660ddf9c22e41189"
+  },
+  "x86_64-frps-0.72.1-r1.apk": {
+    "file": "local-x86_64-frps-0.72.1-r1.apk",
+    "localBinary": "a711f5efc5157eefe66b51ffcd680c0ea18c04ecf2f21db30f05a2051bd8ceb3",
+    "sha256": "c11d743c1f349d6dd128d6e8016d85818b55f160f07667ccc3015585c2ddbabd",
+    "size": 7934856,
+    "standardBinary": "6740938e2ced69a9a6d462c0d13e4db0416dea84b899205ef39b0a3669951dea"
+  }
+}

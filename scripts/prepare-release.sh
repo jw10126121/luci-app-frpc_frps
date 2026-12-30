@@ -95,7 +95,9 @@ for arch in "x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72".split
                           index=asset(f'{arch}-frp-packages.adb'),
                           **asset(f'{arch}-{name}-{revision_core}.apk', 32 << 20)))
 rollback = dict(line.split() for line in Path(history).read_text().splitlines() if line and not line.startswith('#'))
-manifest = dict(cores=cores, rollback=rollback, schema=1, channel='prerelease' if '-' in version else 'stable',
+rollback_apks = json.loads(Path(history).with_name('rollback-apks.json').read_text())
+manifest = dict(cores=cores, rollback=rollback, rollbackApks=rollback_apks,
+                schema=1, channel='prerelease' if '-' in version else 'stable',
                 version=version, frp=core, notes=Path(notes).read_text(encoding='utf-8').strip(),
                 packages=packages, index=asset('frp-packages.adb'))
 payload = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
