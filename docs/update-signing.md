@@ -23,7 +23,7 @@ gh secret set FRP_UPDATE_PRIVATE_KEY --env FRP_UPDATE_PRIVATE_KEY < "$HOME/.conf
 
 ## 验证与发布
 
-在两个插件的 Makefile 和 status_header.htm 同步版本，更新 release-notes.txt。先测试，再按 README 创建标签。以下命令使用临时密钥，不需要生产私钥。依赖 Lua 5.1、lua-cjson、usign、Python 3、zip 和 unzip。
+在两个插件的 Makefile 和 status_header.htm 同步版本，更新 release-notes.txt。先测试，再创建对应的版本标签。以下命令使用临时密钥，依赖 Lua 5.1、lua-cjson、usign 和 Python 3。
 
 ```
 lua5.1 tests/update.lua

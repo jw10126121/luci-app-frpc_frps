@@ -1,12 +1,12 @@
 -- Exercise both package managers with simulated device state and release metadata.
 local json = require 'cjson'
-local function test(app, format, fault)
+local function test(app, format, fault, old, tag)
     local apk = format == 'apk'
     local arch = apk and 'aarch64_generic' or 'x86_64'
     local series = apk and '25.12' or '24.10'
     local pkg = 'luci-app-' .. app
     local path = pkg .. '/root/usr/libexec/' .. pkg .. '-update'
-    local old, new = '0.72.1-r2', '0.73.0-r1'
+    local new = '0.73.0-r1'
     local version, prior, installed, rolled, result, last = old, false, false, false
     local hash = string.rep('a',64)
     local function asset(name, v, cpu, prefix)
@@ -18,10 +18,10 @@ local function test(app, format, fault)
         if fault == 'arch' then core.arch = 'other' end
         local index = {file='frp-packages.adb',size=123,sha256=hash}
         core.index = {file=arch .. '-' .. index.file,size=123,sha256=hash}
-        return json.encode({schema=1, channel='stable', version=prior and '3.2.0' or '3.3.0',
+        return json.encode({schema=1, channel='stable', version=prior and tag or '3.3.1',
             frp=prior and '0.72.1' or '0.73.0', index=index, cores={core},
-            rollback=fault == 'history' and {} or {[old]='3.2.0'},
-            packages={asset(pkg,'3.3.0-r1',apk and 'noarch' or 'all','')}})
+            rollback=fault == 'history' and {} or {['0.72.1-r1']='3.0.1', ['0.72.1-r2']='3.2.0'},
+            packages=prior and {} or {asset(pkg,'3.3.1-r1',apk and 'noarch' or 'all','')}})
     end
     local fs = {readfile=function(file)
         if file == '/etc/openwrt_release' then return "DISTRIB_RELEASE='" .. series .. "' DISTRIB_ARCH='" .. arch .. "'" end
@@ -36,7 +36,10 @@ local function test(app, format, fault)
             open=function() return {lock=function() return true end,close=function() end} end}}
     local function output(cmd)
         if cmd:find('^mktemp') then return '/tmp/luci-frp.test' end
-        if cmd:find('^curl') then prior=cmd:find('/download/v3.2.0/',1,true) ~= nil; return '200:0' end
+        if cmd:find('^curl') then
+            prior = cmd:find('/download/v' .. tag .. '/', 1, true) ~= nil
+            return '200:0'
+        end
         if cmd:find('^apk version') then return '>' end
         if cmd:find('^opkg status') or cmd:find('info %-ev') then
             local plugin = cmd:find(pkg,1,true)
@@ -86,7 +89,8 @@ end
 for _,app in ipairs({'frpc','frps'}) do
     for _,format in ipairs({'ipk','apk'}) do
         for _,fault in ipairs({'success','stopped','arch','custom','history','space','signature','mismatch','config','install','health','rollback'}) do
-            test(app,format,fault)
+            test(app,format,fault,'0.72.1-r1','3.0.1')
+            test(app,format,fault,'0.72.1-r2','3.2.0')
         end
         print(app .. ' ' .. format .. ' core OK')
     end

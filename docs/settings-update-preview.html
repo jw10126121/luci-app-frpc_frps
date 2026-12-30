@@ -22,8 +22,8 @@ function load(){let server=app.selectedIndex;tab=0;values={};saved={};$('h1').te
 function groups(){let s=app.selectedIndex;return {'常规选项':{'启用':true,'可执行文件路径':'/usr/bin/'+name(),...s?{}:{'服务端':['主服务器','备用服务器']},'以用户身份运行':['root','nobody'],...s?{'防火墙通信规则':['检测','强制','关闭']}:{},'日志配置':false},...s?{'基础选项':{'绑定地址':'0.0.0.0','绑定端口':'7000','鉴权方式':['token','oidc']}}:{},'高级选项':s?{'最大连接池大小':'5'}:{'首次登录失败后':['退出','重试'],'连接池大小':'0','通信协议':['tcp','quic','kcp']},'监控服务':{'启用监控':false},[s?'管理面板选项':'管理选项']:{'管理地址':'127.0.0.1','管理端口':s?'7500':'7400'}}}
 function fields(){document.querySelectorAll('.tabs button').forEach((b,i)=>b.classList.toggle('active',i===tab));$('.fields').replaceChildren();for(let [k,v] of Object.entries(Object.values(groups())[tab])){let l=document.createElement('label'),e=document.createElement(Array.isArray(v)?'select':'input');l.innerHTML='<span>'+k+'</span>';if(Array.isArray(v))v.forEach(t=>e.add(new Option(t,t)));if(typeof v==='boolean'){e.type='checkbox';e.className='switch';e.checked=values[k]??v}else e.value=values[k]??(Array.isArray(v)?v[0]:v);e.oninput=()=>{values[k]=e.type==='checkbox'?e.checked:e.value;$('#hint').textContent='有尚未保存的模拟更改'};l.append(e);$('.fields').append(l)}}
 function resetFields(){values={...saved};fields();$('#hint').textContent='配置项仅作示例'}function save(){saved={...values};$('#hint').textContent='预览已保存，未修改路由器'}
-const cores = ['0.72.1-r2', '0.72.1-r2'];
-const targetPlugin = '3.3.0-r1';
+const cores = ['0.72.1-r1', '0.72.1-r1'];
+const targetPlugin = '3.3.1-r1';
 const targetCore = '0.73.0-r1';
 const coreVersion = () => cores[app.selectedIndex];
 function syncVersions() {
@@ -35,7 +35,7 @@ statusBox.onchange = statusChange;
 scene.onchange = () => {
     const latest = scene.selectedIndex === 1;
     versions[app.selectedIndex] = latest ? targetPlugin : '3.2.0-r1';
-    cores[app.selectedIndex] = latest ? targetCore : '0.72.1-r2';
+    cores[app.selectedIndex] = latest ? targetCore : '0.72.1-r1';
     syncVersions();
 };
 function button(parent, text, action, primary = false) {
@@ -78,7 +78,7 @@ function results() {
     else render('good', '已是最新版本', '当前插件和核心均已是项目配套版本。');
     if (coreAvailable) button($('.block:last-child'), '更新核心', () => confirmInstall(true));
     if (pluginAvailable) button($('dialog .actions'), '立即更新', () => confirmInstall(false), true);
-    $('.content').insertAdjacentHTML('beforeend', '<details><summary>更新日志</summary><p>本版配套 FRP 0.73.0-r1。更新核心前会核对新旧包并验证配置，安装或服务检查失败时尝试回滚。</p></details>');
+    $('.content').insertAdjacentHTML('beforeend', '<details><summary>更新日志</summary><p>补齐 0.72.1-r1 签名回滚包，支持直接升级至 0.73.0-r1。<br>v3.2.0 起可点「更新核心」升级 FRP，点「立即更新」升级插件。<br>发布页提供独立 IPK 和 APK，取消重复的插件 ZIP。</p></details>');
 }
 function confirmInstall(core) {
     if (core) render('warn', '确认更新 ' + name() + ' 核心？', coreVersion() + ' → ' + targetCore + '。将下载新旧两个包并验证配置。运行中的服务会重启，请通过局域网操作。');

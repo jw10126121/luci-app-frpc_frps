@@ -58,6 +58,7 @@ m = json.loads(Path('update.json').read_text())
 assert m['schema'] == 1 and m['version'] == version and m['frp'] == core
 assert m['channel'] == ('stable' if '-' not in version else 'prerelease')
 assert m['notes'] == Path(notes).read_text().strip()
+assert m['rollback']['0.72.1-r1'] == '3.0.1'
 assert m['rollback']['0.72.1-r2'] == '3.2.0'
 assert m['rollback']['0.73.0-r1'] == '3.3.0'
 assert m['index']['file'] == 'frp-packages.adb'
@@ -85,23 +86,11 @@ for item in m['packages'] + [m['index']]:
     assert len(data) == item['size'] and hashlib.sha256(data).hexdigest() == item['sha256']
 PYTHON
         grep -F "FRP $version" notes.md
-        zips=(*.zip)
-        test "${#zips[@]}" -eq 2
-        for sdk in 24.10.8-ipk 25.12.6-apk; do
-            file="luci-app-frp-$suffix-openwrt-$sdk.zip"
-            printf '%s\n' luci-app-*."${sdk##*-}" SHA256SUMS > expected
-            unzip -Z1 "$file" | diff -u expected -
-            unzip -q "$file" -d "$sdk"
-            (cd "$sdk" && sha256sum -c SHA256SUMS)
-            for package in luci-app-*."${sdk##*-}"; do
-                cmp "$package" "$sdk/$package"
-            done
-        done
+        if compgen -G '*.zip' >/dev/null; then exit 1; fi
         sha256sum -c SHA256SUMS
-        test "$(wc -l < SHA256SUMS)" -eq 29
+        test "$(wc -l < SHA256SUMS)" -eq 27
         echo changed >> update.json
         if usign -V -p "$pub" -m update.json; then exit 1; fi
-        for file in *.zip; do unzip -tq "$file" >/dev/null; done
     )
 done
 for bad in "v$plugin.0" "v${plugin}0" v0.72.1-r1 v3.0 v03.0.0 v3.0.0-beta.0 v3.0.0-rc v3.0.0-rcX3; do

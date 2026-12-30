@@ -26,8 +26,6 @@ for plugin in luci-app-frpc luci-app-frps; do
 done
 mkdir "$3"
 out=$(cd "$3" && pwd)
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 shopt -s nullglob
 for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
     for sdk in 24.10.8-ipk 25.12.6-apk; do (
@@ -56,20 +54,17 @@ for arch in x86_64 aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72; do
             if [[ $pkg == frpc || $pkg == frps ]]; then
                 # APK filenames omit the target architecture.
                 cp "$expected" "$out/$arch-$expected"
+            elif [[ $arch == x86_64 ]]; then
+                # Publish one copy of each architecture-independent plugin.
+                cp "$expected" "$out/"
             fi
         done
         if [[ $ext == apk ]]; then
             files+=(frp-packages.adb)
             cp frp-packages.adb "$out/$arch-frp-packages.adb"
+            if [[ $arch == x86_64 ]]; then cp frp-packages.adb "$out/"; fi
         fi
         sha256sum "${files[@]}" | diff -u SHA256SUMS -
-        if [[ $arch == x86_64 ]]; then
-            bash "$repo/scripts/prepare-luci.sh" . "$work/$sdk" "$ext"
-            if [[ $ext == apk ]]; then cp frp-packages.adb "$out/"; fi
-            cd "$work/$sdk"
-            cp luci-app-* "$out/"
-            zip -q "$out/luci-app-frp-${tag#v}-openwrt-$sdk.zip" luci-app-* SHA256SUMS
-        fi
     ); done
 done
 cd "$out"
@@ -108,7 +103,7 @@ if len(payload) > 65536:
     raise SystemExit('Update manifest exceeds 64 KiB. Shorten release-notes.txt.')
 Path('update.json').write_bytes(payload)
 PYTHON
-sha256sum ./*.zip ./*.apk ./*.ipk ./*.adb ./update.json > SHA256SUMS
+sha256sum ./*.apk ./*.ipk ./*.adb ./update.json > SHA256SUMS
 cat > notes.md <<EOF_NOTES
 ## 更新内容
 
@@ -117,7 +112,7 @@ $(cat "$repo/release-notes.txt")
 ## 手动安装
 
 - OpenWrt 24.10 选 IPK，25.12 选 APK。
-- 按设备架构下载核心包，搭配对应的通用插件。插件 ZIP 包含两个插件。
+- 客户端下载 frpc 和 luci-app-frpc，服务端下载 frps 和 luci-app-frps。核心包按设备架构选择。
 
 [安装说明](https://github.com/jw10126121/luci-app-frpc_frps/blob/$tag/README.md#安装) · [FRP $version](https://github.com/fatedier/frp/releases/tag/v$version) · [日期版迁移](https://github.com/jw10126121/luci-app-frpc_frps/blob/v3.2.0/README.md#迁移日期版插件)
 EOF_NOTES
