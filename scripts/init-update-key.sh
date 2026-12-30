@@ -23,4 +23,4 @@ cat "$work/private" > "$key"
 for path in "${public[@]}"; do
     (umask 022; mkdir -p "$(dirname "$path")"; cat "$work/public" > "$path")
 done
-echo 'Commit both update.pub files. Save the private key contents as FRP_UPDATE_PRIVATE_KEY in the GitHub environment of the same name.'
+echo 'Commit both update.pub files. Save the private key contents as FRP_UPDATE_PRIVATE_KEY in the GitHub environment "release".'

@@ -13,10 +13,10 @@ bash scripts/init-update-key.sh "$HOME/.config/luci-app-frp/update.key"
 
 将两个插件各自的 `update.pub` 一起提交。私钥保留在仓库外，另做离线备份。请勿上传私钥到仓库、构建产物或聊天窗口。
 
-在 GitHub 仓库的 Settings → Environments 中创建 `FRP_UPDATE_PRIVATE_KEY` 环境，建议限制为受保护的发布标签并启用发布审核。在该环境添加 Secret `FRP_UPDATE_PRIVATE_KEY`，值为私钥文件的完整原文，含注释行。若已配置 GitHub CLI，可在创建环境后执行以下命令。
+在 GitHub 仓库的 Settings → Environments 中创建 `release` 环境，建议限制为受保护的发布标签并启用发布审核。在该环境添加 Secret `FRP_UPDATE_PRIVATE_KEY`，值为私钥文件的完整原文，含注释行。若已配置 GitHub CLI，可在创建环境后执行以下命令。
 
 ```
-gh secret set FRP_UPDATE_PRIVATE_KEY --env FRP_UPDATE_PRIVATE_KEY < "$HOME/.config/luci-app-frp/update.key"
+gh secret set FRP_UPDATE_PRIVATE_KEY --env release < "$HOME/.config/luci-app-frp/update.key"
 ```
 
 未配置密钥仍可构建开发包。只有带公钥的安装包支持在线更新。标签发布时若缺少私钥、公钥或公私钥不匹配，签名步骤会阻止发布。请长期保留此密钥对，更换信任公钥后，旧设备需要通过可信途径手动安装新公钥对应的插件。
