@@ -107,7 +107,7 @@ jobs:
 
   release:
     needs: [check, build]
-    environment: FRP_UPDATE_PRIVATE_KEY
+    environment: release
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
