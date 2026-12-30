@@ -1,6 +1,6 @@
 # LuCI App FRP
 
-[![构建状态](https://github.com/jw10126121/luci-app-frpc_frps/actions/workflows/build-openwrt.yml/badge.svg?branch=main)](https://github.com/jw10126121/luci-app-frpc_frps/actions/workflows/build-openwrt.yml) [![最新版本](https://img.shields.io/github/v/release/jw10126121/luci-app-frpc_frps)](https://github.com/jw10126121/luci-app-frpc_frps/releases/latest)
+[![最新版本](https://img.shields.io/github/v/release/jw10126121/luci-app-frpc_frps)](https://github.com/jw10126121/luci-app-frpc_frps/releases/latest) · [构建记录](https://github.com/jw10126121/luci-app-frpc_frps/actions/workflows/build-openwrt.yml)
 
 在 OpenWrt 上用 [FRP](https://github.com/fatedier/frp) 将内网服务映射到公网。在 LuCI 中配置代理、查看日志并更新程序。
 
