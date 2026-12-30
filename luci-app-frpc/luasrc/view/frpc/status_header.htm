@@ -73,6 +73,11 @@
 #frp-panel #frp-progress { list-style:none; margin:12px 0; padding:0 6px; font-size:13px; color:var(--sub); }
 #frp-panel #frp-progress li { list-style:none; padding:3px 0; }
 #frp-panel #frp-progress:not([hidden]) ~ .group { display:none; }
+#frp-panel #frp-flash:not([hidden]) ~ .group { display:none; }
+#frp-panel #frp-flash p { margin-top:14px; color:#107854; }
+#frp-panel.frp-dark #frp-flash p { color:#62ddb0; }
+#frp-panel #frp-next.risk { background:#ad3829; border-color:#d65441; color:white; }
+#frp-panel .buttons .expiry { flex-basis:100%; }
 @keyframes frp-turn { to { transform:rotate(360deg) } }
 @media(max-width:900px) {
  #frp-panel .summary { display:grid; grid-template-columns:1fr auto; gap:16px; padding:15px 13px; }
@@ -96,7 +101,7 @@
    <div><b>Frpc</b><div class="state" id="frp-state">检测中…</div></div>
   </div>
   <div class="metrics">
-   <div>插件版本<b id="frp-version">3.3.2-r1</b></div>
+   <div>插件版本<b id="frp-version">3.3.3-r1</b></div>
    <div>FRP 版本<b id="frp-core"><%=pcdata(self.program or '未知')%></b></div>
    <div>程序路径<b id="frp-path"><%=pcdata(self.path or '未设置')%></b></div>
   </div>
@@ -107,6 +112,12 @@
   <div class="heading"><b id="frp-title">版本更新</b><button type="button" id="frp-x" aria-label="关闭窗口">✕</button></div>
   <div class="body">
    <div class="notice" role="status"><svg aria-hidden="true" viewBox="0 0 24 24"><path/></svg><div><strong id="frp-result"></strong><p id="frp-info"></p></div></div>
+   <div id="frp-flash" class="group" hidden>
+    <strong>FRP 核心<small id="frp-manager"></small></strong>
+    <dl><dt>当前版本</dt><dd id="frp-from"></dd><dt>目标版本</dt><dd id="frp-to"></dd>
+     <dt>可用闪存</dt><dd id="frp-free"></dd><dt>覆盖升级建议预留</dt><dd id="frp-needed"></dd></dl>
+    <p class="running">✓ 已校验新旧安装包和配置，服务状态未变</p>
+   </div>
    <ol id="frp-progress" aria-label="升级进度" hidden></ol>
    <div class="group">
     <strong><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>LuCI 插件<small>luci-app-frpc</small></strong>
@@ -120,7 +131,8 @@
    </div>
    <details hidden><summary>更新日志</summary><p id="frp-notes"></p></details>
   </div>
-  <div class="buttons"><small><a href="https://github.com/jw10126121/luci-app-frpc_frps/releases/latest" target="_blank" rel="noopener noreferrer">发布页</a> <span id="frp-size"></span></small>
+  <div class="buttons"><small id="frp-release"><a href="https://github.com/jw10126121/luci-app-frpc_frps/releases/latest" target="_blank" rel="noopener noreferrer">发布页</a> <span id="frp-size"></span></small>
+   <small class="expiry" id="frp-expiry" hidden>3 分钟内确认，超时取消</small>
    <button type="button" id="frp-close">关闭</button><button type="button" id="frp-next" class="primary" hidden></button>
   </div>
  </dialog>
@@ -134,7 +146,7 @@
  const notice = panel.querySelector('.notice');
  const details = panel.querySelector('details');
  const next = item('next');
- let pending, installing = false;
+ let pending, confirmation, submitted, installing = false;
 
  // LuCI may override the OS preference. Use the surrounding page, never the panel itself.
  function brightness(color) {
@@ -169,6 +181,11 @@
  });
 
  function show(tone, title, info, label, action) {
+  confirmation = null;
+  item('x').setAttribute('aria-label', '关闭窗口');
+  item('flash').hidden = item('expiry').hidden = true;
+  item('release').hidden = false;
+  next.classList.remove('risk');
   const svg = notice.querySelector('svg');
   svg.classList.toggle('spin', tone === 'loading');
   svg.querySelector('path').setAttribute('d', tone === 'loading' ? item('check').querySelector('path').getAttribute('d') :
@@ -238,10 +255,59 @@
    else localStorage.removeItem(key);
   } catch (err) { /* Storage may be disabled. */ }
  }
+ function decide(action) {
+  if (!confirmation || pending) return;
+  const id = confirmation;
+  clearTimeout(timer);
+  installing = true;
+  const xhr = pending = new XMLHttpRequest();
+  xhr.open('POST', '<%=dsp.build_url("admin/services/frpc/decide_core")%>', true);
+  xhr.timeout = 8000;
+  xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+  xhr.onloadend = function () {
+   pending = null;
+   installing = false;
+   let data;
+   try { data = JSON.parse(xhr.responseText); } catch (err) {}
+   if (xhr.status === 200 && data && data.ok) submitted = id;
+   poll();
+  };
+  progress.hidden = false;
+  show('loading', '正在提交选择…', '请等待路由器确认。');
+  xhr.send('token=' + encodeURIComponent('<%=dsp.context.authtoken%>') + '&id=' + encodeURIComponent(id) + '&decision=' + action);
+ }
+ function showConfirmation(data) {
+  const c = data.confirm;
+  if (submitted === c.id) {
+   show('loading', '已提交选择', '正在重新检查设备状态。');
+  } else if (confirmation !== c.id) {
+   const mib = value => (value / 1024).toFixed(2) + ' MiB';
+   show('warn', '闪存不足，是否卸载旧核心再安装？',
+    '将先停止服务，卸载旧核心后再安装新版。FRP 连接会中断，请通过局域网操作。\n\n安装失败时会尝试回滚。断电或重启会丢失临时回滚包，可能需要手动重装。',
+    '确认卸载并重装', () => decide('confirm'));
+   confirmation = c.id;
+   item('x').setAttribute('aria-label', '取消升级');
+   details.hidden = true;
+   checkLabel.nodeValue = '等待确认';
+   item('manager').textContent = 'frpc · ' + c.format.toUpperCase();
+   item('from').textContent = c.current;
+   item('to').textContent = data.target;
+   item('free').textContent = mib(c.free);
+   item('needed').textContent = mib(c.needed);
+   item('release').hidden = progress.hidden = true;
+   item('flash').hidden = item('expiry').hidden = false;
+   item('close').textContent = '取消';
+   next.classList.add('risk');
+   if (modal.open) item('close').focus();
+  }
+  timer = setTimeout(poll, 1200);
+ }
  function displayJob(data) {
   const active = data.active;
   installing = false;
   remember(active ? data.job : null);
+  if (active && data.confirm) return showConfirmation(data);
+  submitted = null;
   checkLabel.nodeValue = active ? '查看进度' : '检查更新';
   if (data.current) item('current').textContent = item('version').textContent = data.current;
   coreButton.hidden = true;
@@ -255,7 +321,7 @@
   progress.hidden = false;
   progress.textContent = '';
   const steps = data.coreJob ? ['获取更新清单', '验证数字签名', '验证并准备旧版回滚包', '下载并校验新核心',
-   '用新核心校验配置', '安装核心', '恢复并检查服务', data.installFailed ? '回滚旧版' : '核对安装结果'] : stages;
+   '备份并校验配置', data.reinstall ? '卸载旧核心并重装' : '安装核心', '恢复并检查服务', data.installFailed ? '回滚旧版' : '核对安装结果'] : stages;
   steps.forEach((label, i) => {
    const row = document.createElement('li');
    if (data.coreJob && data.failedStep === 6 && i === 6) {
@@ -281,7 +347,13 @@
   } else {
    let message = data.message || '请核对已安装版本和服务状态。';
    if (data.backup) message += '\n' + (data.coreJob ? '旧版安装包：' : '配置备份：') + data.backup;
-   show(data.ok ? 'good' : 'bad', data.ok ? '安装完成' : '更新未完全成功', message);
+   if (data.cancelled) {
+    progress.hidden = true;
+    show('warn', '已取消升级', message);
+   } else {
+    const title = data.coreJob && data.recovered ? '安装失败，已回滚' : '更新未完全成功';
+    show(data.ok ? 'good' : 'bad', data.ok ? '安装完成' : title, message);
+   }
    if (!modal.open) checkLabel.nodeValue = '查看结果';
   }
  }
@@ -361,8 +433,11 @@
   request();
  }
  item('check').onclick = check;
- item('x').onclick = item('close').onclick = () => modal.close();
- modal.oncancel = event => { if (installing) event.preventDefault(); };
+ item('x').onclick = item('close').onclick = () => confirmation ? decide('cancel') : modal.close();
+ modal.oncancel = event => {
+  if (installing || confirmation) event.preventDefault();
+  if (confirmation) decide('cancel');
+ };
  modal.onclose = function () {
   if (pending && !installing) {
    const xhr = pending;

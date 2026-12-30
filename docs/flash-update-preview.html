@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LuCI FRP · v3.3.3 核心更新预览</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; color-scheme:dark; background:#101923; color:#ecf2f8; --line:#394653; --sub:#b4c2cf; --blue:#70caff; font:14px/1.6 system-ui,sans-serif }
+main { width:min(496px,94%); margin:clamp(16px,7vh,76px) auto }
+header,footer,.tools,.notice,h2 { display:flex; align-items:center; gap:10px }
+.tools,header,h2 { justify-content:space-between }
+.tools { flex-wrap:wrap; margin-bottom:14px; color:var(--sub); font-size:13px }
+button,select { color:inherit; font:inherit; padding:7px 12px; background:#202932; border:1px solid var(--line); border-radius:7px; cursor:pointer }
+button:hover,select:hover { border-color:var(--blue) }
+article { border:1px solid var(--line); background:#202932; border-radius:14px; overflow:hidden; box-shadow:0 20px 60px #0003 }
+header { border-bottom:1px solid var(--line); padding:15px 22px }
+h1,h2,p { margin:0 }
+h1 { font-size:20px }
+header button { border:0; padding:4px; color:var(--sub); font-size:18px }
+section { padding:20px 24px 0 }
+.notice { border-radius:10px; align-items:flex-start; padding:15px; background:#45361f; color:#ffd38c }
+.notice.good { background:#153d35; color:#84e7c4 }
+svg { flex:none; margin-top:2px; width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round }
+h2,strong { font-size:15px }
+h2 { margin:18px 0 8px }
+small,p,details,aside { font-size:13px }
+small { font-weight:400; color:var(--sub) }
+p { margin-top:4px }
+dl { display:grid; grid-template-columns:auto 1fr; gap:8px; margin:0 0 16px }
+dt,details,aside { color:var(--sub) }
+dd { text-align:right; margin:0; font:500 14px/1.6 ui-monospace,monospace }
+details { border-top:1px solid var(--line); padding:13px 0 }
+summary { color:var(--blue); cursor:pointer }
+details p { margin:9px 0 0 }
+footer { border-top:1px solid var(--line); background:#19222c; padding:14px 22px; justify-content:space-between }
+aside { text-align:center; margin:16px 0 }
+@media(max-width:480px) { section { padding:14px 15px 0 } header,footer { padding:12px 15px } .notice { padding:12px } dd { font-size:13px } }
+
+[hidden] { display:none!important }
+footer { justify-content:flex-end; flex-wrap:wrap; gap:8px }
+footer small { margin-right:auto }
+#next { background:#0877af; border-color:#238ece; color:white }
+#next.risk { background:#ad3829; border-color:#d65441 }
+#message { white-space:pre-line }
+#check { color:#84e7c4; font-size:13px; margin:0 0 18px }
+</style>
+</head>
+<body>
+<main>
+  <div class="tools">
+    <select id="app" aria-label="组件"><option>frps</option><option>frpc</option></select>
+    <select id="scene" aria-label="升级场景">
+      <option value="ax18">小闪存 · 卸载重装</option>
+      <option value="normal">空间充足 · 覆盖升级</option>
+      <option value="blocked">无法安全卸载</option>
+      <option value="rollback">安装失败 · 自动回滚</option>
+    </select>
+  </div>
+  <article aria-labelledby="title">
+    <header><h1 id="title">版本更新</h1><button id="close" aria-label="关闭窗口">✕</button></header>
+    <section>
+      <div class="notice" role="status">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path id="symbol"/></svg>
+        <div><strong id="result"></strong><p id="message"></p></div>
+      </div>
+      <h2>FRP 核心 <small id="name"></small></h2>
+      <dl><dt>当前版本</dt><dd id="current"></dd><dt>目标版本</dt><dd>0.73.0-r1</dd>
+      <dt>可用闪存</dt><dd id="free"></dd><dt>覆盖升级建议预留</dt><dd id="needed"></dd></dl>
+      <div id="check">✓ 新旧安装包和配置已校验，服务尚未停止</div>
+    </section>
+    <footer><small id="expiry"></small><button id="cancel">取消</button><button id="next"></button></footer>
+  </article>
+  <button id="open" hidden>重新预览</button>
+  <aside>v3.3.3 · 离线模拟，不会连接路由器或安装软件。<br>frps 使用 AX18 升级前的数据，frpc 使用示例数据。</aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const card = document.querySelector('article');
+function dismiss() {
+  card.hidden = true;
+  $('open').hidden = false;
+  $('open').focus();
+}
+function show(done = false) {
+  const scene = $('scene').value, app = $('app').value;
+  const normal = scene === 'normal', blocked = scene === 'blocked', rollback = scene === 'rollback';
+  const risk = !normal && !blocked && !done;
+  card.hidden = false;
+  $('open').hidden = true;
+  $('name').textContent = app + ' · APK';
+  $('free').textContent = normal ? '64.00 MiB' : '7.81 MiB';
+  $('needed').textContent = app === 'frps' ? '22.54 MiB' : '19.00 MiB';
+  $('current').textContent = done && !rollback ? '0.73.0-r1' : '0.72.1-r1';
+  $('check').hidden = !risk;
+  $('expiry').textContent = risk ? '3 分钟内确认，超时取消' : '';
+  $('next').className = risk ? 'risk' : '';
+  $('next').hidden = done || blocked;
+  $('next').textContent = risk ? '确认卸载并重装' : '确认安装';
+  $('cancel').textContent = done || blocked ? '关闭' : '取消';
+  document.querySelector('.notice').classList.toggle('good', done && !rollback);
+  $('symbol').setAttribute('d', done && !rollback ? 'M7 12l3 3 7-7' : 'M12 7v6 M12 17v.1');
+  const [title, info] = done ? (rollback ? ['安装失败，已回滚','已恢复旧版核心和服务状态，请检查设备空间。'] : ['安装完成', app + ' 已更新至 0.73.0-r1，请刷新页面。']) :
+    blocked ? ['已暂停升级','无法确认旧核心位于可写分区，卸载可能无法释放空间。已保留当前版本。'] :
+    normal ? ['确认更新 ' + app + ' 核心？','将下载新旧两个包并验证配置。运行中的服务会重启，请通过局域网操作。'] :
+    ['闪存不足，是否卸载旧核心再安装？','将先停止服务，卸载旧核心后再安装新版。FRP 连接会中断，请通过局域网操作。\n\n安装失败时会尝试回滚。断电或重启会丢失临时回滚包，可能需要手动重装。'];
+  $('result').textContent = title;
+  $('message').textContent = info;
+  $('cancel').focus({preventScroll:true});
+}
+$('cancel').onclick = $('close').onclick = dismiss;
+$('app').onchange = $('scene').onchange = $('open').onclick = () => show();
+$('next').onclick = () => show(true);
+show();
+</script>
+</body>
+</html>

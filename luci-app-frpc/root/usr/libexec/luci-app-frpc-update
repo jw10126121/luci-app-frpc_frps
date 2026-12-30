@@ -70,7 +70,8 @@ local function progress(step, detail, done)
     result.step = step
     local snapshot = {job=job, coreJob=core, program=result.program, target=arg[2], step=step, active=not done,
         ok=not done or result.ok, installFailed=result.installFailed, failedStep=result.failedStep, recovered=result.recovered,
-        message=detail, current=result.current, backup=result.backup}
+        message=detail, current=result.current, backup=result.backup, confirm=result.confirm,
+        cancelled=result.cancelled, reinstall=result.reinstall}
     local path = state .. '.new'
     local saved = fs.writefile(path, json.stringify(snapshot)) and fs.rename(path, state)
     -- Reporting failures must never interrupt recovery after package installation.
@@ -90,6 +91,17 @@ local function status()
         end
     end
     return data
+end
+
+-- Only the worker can create a pending request. The first decision wins, even across tabs.
+local function decide()
+    local pending = status()
+    local id = pending.confirm and pending.confirm.id
+    ensure(pending.active and pending.coreJob and id and id == arg[2] and id:match('^%w+$'),
+        '确认已失效，请查看当前任务进度')
+    local action = arg[1] == 'confirm' and 'confirm' or 'cancel'
+    ensure(fs.symlink(action, '/tmp/luci-frp.' .. id .. '/decision'), '已收到其他操作或等待已结束')
+    return {ok=true}
 end
 
 local function start()
@@ -333,9 +345,74 @@ local function corePlan(m, series)
     return a, tag, variant
 end
 
-local function space(path, kib)
+local function freeSpace(path)
     local free = tonumber(capture("df -Pk " .. path .. " | awk 'END {print $4}'"))
-    ensure(free and free >= kib, path .. ' 可用空间不足或无法读取，至少需要 ' .. kib .. ' KiB')
+    ensure(free and free >= 0, '无法读取 ' .. path .. ' 的可用空间')
+    return free
+end
+
+local function space(path, kib)
+    ensure(freeSpace(path) >= kib, path .. ' 可用空间不足，至少需要 ' .. kib .. ' KiB')
+end
+
+local function removal(version)
+    local apk = result.format == 'apk'
+    local manager = apk and 'apk --no-network --repositories-file /dev/null ' or 'opkg '
+    local command = (apk and 'del ' or 'remove ') .. app
+    local simulate = manager .. (apk and '--simulate ' or '--noaction ') .. command
+    local output = capture('(' .. simulate .. ' && echo SIM_OK)')
+    local expected = apk and '(1/1) Purging ' .. app .. ' (' .. version .. ')' or 'Removing package ' .. app .. ' from root...'
+    local lines = {}
+    for line in output:gmatch('[^\n]+') do
+        if not (apk and line:match('^OK:')) then lines[#lines+1] = line end
+    end
+    ensure(#lines == 2 and lines[1] == expected and lines[2] == 'SIM_OK',
+        '无法确认仅卸载 ' .. app .. '，请检查软件包依赖')
+    return manager .. command
+end
+
+local function waitForDecision(free, needed)
+    result.confirm = {id=work:match('%.(%w+)$'), current=result.core.current, free=free, needed=needed, format=result.format}
+    progress(5, '等待确认卸载并重装，3 分钟内未确认将取消')
+    local decision
+    for _ = 1, 180 do
+        nixio.nanosleep(1, 0)
+        decision = fs.readlink(work .. '/decision')
+        if decision then break end
+    end
+    result.confirm = nil
+    if decision ~= 'confirm' then
+        result.cancelled = true
+        error(decision == 'cancel' and '已取消，原核心和服务保持不变' or '确认已超时，原核心和服务保持不变', 0)
+    end
+end
+
+-- du reports logical sizes on UBIFS. Only use a compression estimate for APK on
+-- a verified UBIFS upper layer, and check the actual free space again after removal.
+local function checkOverlay(original, oldSize, newSize, needed, packed)
+    local upper = '/overlay/upper' .. binary
+    local mounts = fs.readfile('/proc/mounts') or ''
+    local root = mounts:match('%S+ / overlay (%S+)') or ''
+    ensure((',' .. root .. ','):find(',upperdir=/overlay/upper,', 1, true)
+        and not mounts:find(' /usr/') and not mounts:find(' /usr ')
+        and run('test -f ' .. upper .. ' && test ! -L ' .. upper) and binaryHash(upper) == binaryHash(original)
+        and fs.stat(upper, 'nlink') == 1, '无法确认旧核心位于可写分区，卸载可能无法释放空间')
+    local compressed = result.format == 'apk' and mounts:find(' /overlay ubifs ', 1, true)
+    local required = compressed and math.min(needed, math.ceil(packed * 1.5 / 1024) + 4096) or needed
+    local capacity = tonumber(capture("df -Pk /overlay | awk 'END {print $2}'"))
+    local free = freeSpace('/usr/bin')
+    ensure(capacity and capacity >= required and free >= 4096 + math.max(0, newSize-oldSize)
+        and free + oldSize >= required, '预计卸载后空间仍不足，已保留当前核心')
+    return required
+end
+
+local function stopCore()
+    if running() then ensure(run(init .. ' stop'), '服务停止失败') end
+    for _ = 1, 10 do
+        if not running() and not run('pidof ' .. app) then return end
+        nixio.nanosleep(1, 0)
+    end
+    error('仍有 ' .. app .. ' 进程，已中止卸载', 0)
 end
 
 local function stage(url, a, sub, variant)
@@ -382,7 +459,6 @@ local function upgradeCore(m, series, url)
     local old = coreAsset(prior, info.arch, series)
     ensure(old.version == info.current, '回滚包版本不符')
     space('/tmp', math.ceil(((variant or old).size + a.size)/1024) + 65536)
-    space('/usr/bin', 32768)
     local rollback, original = stage(previous, old, 'old', variant)
     ensure(matches(original), '旧包与本机核心内容不同，已取消升级')
     progress(4, '正在下载并校验新核心')
@@ -400,32 +476,82 @@ local function upgradeCore(m, series, url)
         installCmd = 'opkg install ' .. file
         undo = 'opkg --force-downgrade install ' .. rollback
     end
-    progress(5, '正在用新核心验证当前 UCI 配置')
+    local function sizeKiB(path)
+        local bytes = fs.stat(path, 'size')
+        ensure(bytes and bytes > 0, '无法读取核心文件大小')
+        return math.ceil(bytes / 1024)
+    end
+    local oldSize, newSize = sizeKiB(original), sizeKiB(candidate)
+    local needed = math.max(oldSize, newSize) + 4096
+    local packed = math.max((variant or old).size, a.size)
+    local backup = work .. '/config.backup'
     local temp = work .. '/check.toml'
-    ensure(capture('uci changes ' .. app) == '' and run(init .. ' check_core ' .. temp)
-        and run(candidate .. ' verify -c ' .. temp), '请保存并应用设置，确认当前配置可通过新版校验')
-    ensure(installed(app) == old.version and matches(original), '本机核心已变化，请重新检查')
+    progress(5, '正在备份并校验当前 UCI 配置')
+    ensure(run('cp -p ' .. config .. ' ' .. backup), '无法备份 UCI 配置，已取消安装')
+    local function validateDevice()
+        ensure(run('uci changes ' .. app .. ' > ' .. work .. '/changes && test ! -s ' .. work .. '/changes')
+            and run('cmp -s ' .. config .. ' ' .. backup) and run(init .. ' check_core ' .. temp)
+            and run(candidate .. ' verify -c ' .. temp), '请保存并应用设置，确认当前配置未变且可通过新版校验')
+        ensure(installed(app) == old.version and matches(original), '本机核心已变化，请重新检查')
+    end
+    validateDevice()
+    local free = freeSpace('/usr/bin')
+    local remove, required
+    if free < needed then
+        checkOverlay(original, oldSize, newSize, needed, packed)
+        removal(old.version)
+        waitForDecision(free, needed)
+        progress(5, '正在重新核对空间、配置和依赖')
+        validateDevice()
+        required = checkOverlay(original, oldSize, newSize, needed, packed)
+        remove = removal(old.version)
+        result.reinstall = true
+    end
     local before = {running=running(), enabled=enabled()}
-    progress(6, '正在安装 ' .. app .. ' ' .. a.version)
+    local function restoreConfig()
+        if not run('cmp -s ' .. backup .. ' ' .. config) then
+            ensure(run('cp -p ' .. backup .. ' ' .. config .. '.restore && mv -f ' .. config .. '.restore ' .. config),
+                '未能恢复配置，备份位于 ' .. backup)
+        end
+    end
+    progress(6, remove and '正在停止服务并卸载旧核心' or '正在安装 ' .. a.version)
     local success, problem = pcall(function()
+        if remove then
+            stopCore()
+            ensure(run(remove) and not installed(app), '卸载旧核心失败')
+            run('sync')
+            space('/usr/bin', required)
+            progress(6, '正在安装 ' .. a.version)
+        end
         ensure(run(installCmd) and installed(app) == a.version and matches(candidate), '安装失败或核心内容不符')
         progress(7, '正在恢复并检查服务状态')
+        restoreConfig()
         health(before)
     end)
     if not success then
         result.installFailed = true
         result.failedStep = result.step
         progress(8, '正在回滚并核对旧版服务')
-        local restored = pcall(function()
-            if installed(app) ~= old.version or not matches(original) then ensure(run(undo), '旧包安装失败') end
+        local restored, reason = pcall(function()
+            local current = installed(app)
+            if current ~= old.version or not matches(original) then
+                if remove and current then
+                    ensure(current == a.version, '核心版本异常，无法安全卸载')
+                    stopCore()
+                    ensure(run(removal(current)) and not installed(app), '无法卸载新核心')
+                    run('sync')
+                end
+                ensure(run(undo), '旧包安装失败')
+            end
             ensure(installed(app) == old.version and matches(original), '恢复后核心内容不符')
+            restoreConfig()
             health(before)
         end)
         result.recovered = restored
         if not restored then
             result.backup = rollback
-            work = nil -- Preserve verified package for manual recovery.
-            error(tostring(problem) .. '，回滚未完成，请手动检查服务和旧包。', 0)
+            work = nil -- Preserve verified package and configuration for manual recovery.
+            error(tostring(problem) .. '，回滚未完成。' .. tostring(reason) .. '。配置备份位于 ' .. backup, 0)
         end
         error(tostring(problem) .. '，已恢复原版本及服务状态。', 0)
     end
@@ -435,6 +561,7 @@ local function upgradeCore(m, series, url)
 end
 
 local function main()
+    if arg[1] == 'confirm' or arg[1] == 'cancel' then result = decide(); return end
     if arg[1] == 'status' then result = status(); return end
     if arg[1] == 'start' or arg[1] == 'start_core' then result = start(); return end
     ensure(arg[1] == 'check' or arg[1] == 'install' or core, '操作无效')
